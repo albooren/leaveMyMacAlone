@@ -91,6 +91,17 @@ final class ProximityControllerTests: XCTestCase {
         XCTAssertEqual(c.status, .notVisible)
     }
 
+    /// "Waiting for device" would be misleading: the device is heard, just too weakly to arm.
+    func testWeakSignalIsNotReportedAsWaiting() {
+        let c = makeController()
+        run(c, 12, signal: -80)
+        XCTAssertEqual(c.status, .weak)
+        run(c, 12, signal: nil)
+        XCTAssertEqual(c.status, .waiting)
+        run(c, 12, signal: -74)
+        XCTAssertEqual(c.status, .near)
+    }
+
     func testNoLockWhileDraggingTheSlider() {
         let c = makeController()
         run(c, 12, signal: -60)

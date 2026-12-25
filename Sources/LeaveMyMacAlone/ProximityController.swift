@@ -2,14 +2,14 @@ import AppKit
 import LeaveMyMacAloneCore
 
 enum ProximityStatus: Equatable {
-    case off, noDevice, waiting, near, leaving, notVisible
+    case off, noDevice, waiting, weak, near, leaving, notVisible
     case bluetoothOff, bluetoothDenied, accessibilityMissing, blockingFailed
 
     /// The owner thinks the Mac is guarded, but it isn't.
     var needsWarning: Bool {
         switch self {
         case .bluetoothOff, .bluetoothDenied, .accessibilityMissing, .blockingFailed: return true
-        case .off, .noDevice, .waiting, .near, .leaving, .notVisible: return false
+        case .off, .noDevice, .waiting, .weak, .near, .leaving, .notVisible: return false
         }
     }
 }
@@ -302,7 +302,9 @@ final class ProximityController: ObservableObject {
         switch policy.state {
         case .near: return .near
         case .leaving: return .leaving
-        case .waiting, .away: return now() - lastSeen > Self.notVisibleAfter ? .notVisible : .waiting
+        case .waiting, .away:
+            if now() - lastSeen > Self.notVisibleAfter { return .notVisible }
+            return policy.smoothed(now: now()) == nil ? .waiting : .weak
         }
     }
 

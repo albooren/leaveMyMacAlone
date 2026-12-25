@@ -29,11 +29,22 @@ final class ProximityPolicyTests: XCTestCase {
         XCTAssertEqual(p.state, .waiting)
     }
 
-    func testNearNeedsTheMargin() {
+    /// Starting over happens when the owner is at the Mac (unlocked it, changed a setting),
+    /// so any signal above the threshold is enough; waiting for more leaves it unguarded.
+    func testArmsAtTheThreshold() {
         var p = policy()
-        feed(&p, -72, from: 0)
+        feed(&p, -76, from: 0)
         XCTAssertEqual(p.state, .waiting)
-        feed(&p, -69, from: 10)
+        feed(&p, -75, from: 10)
+        XCTAssertEqual(p.state, .near)
+    }
+
+    func testComingBackNeedsTheMargin() {
+        var (p, since) = leaving()
+        XCTAssertTrue(p.tick(now: since + 8, idleSeconds: away))
+        feed(&p, -72, from: since + 60)
+        XCTAssertEqual(p.state, .away)
+        feed(&p, -69, from: since + 70)
         XCTAssertEqual(p.state, .near)
     }
 

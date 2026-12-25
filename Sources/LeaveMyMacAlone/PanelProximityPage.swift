@@ -7,6 +7,7 @@ extension ProximityStatus {
         case .off: return "Kapalı"
         case .noDevice: return "Cihaz seç"
         case .waiting: return "Cihaz bekleniyor"
+        case .weak: return "Sinyal zayıf"
         case .near: return "Yanında"
         case .leaving: return "Uzaklaşıyor…"
         case .notVisible: return "Görünmüyor"
@@ -20,7 +21,7 @@ extension ProximityStatus {
     var color: Color {
         switch self {
         case .near: return .green
-        case .leaving: return .orange
+        case .leaving, .weak: return .orange
         case .off, .noDevice, .waiting, .notVisible: return .secondary
         case .bluetoothOff, .bluetoothDenied, .accessibilityMissing, .blockingFailed: return .red
         }
@@ -218,10 +219,7 @@ private struct DistanceCard: View {
     private var threshold: Double { dragged ?? Double(-store.proximityThreshold) }
 
     /// At this setting the device never counts as near, so nothing would ever lock.
-    private var neverArms: Bool {
-        guard proximity.status == .waiting, let signal = proximity.liveSignal else { return false }
-        return signal < store.proximityThreshold + store.proximityNearMargin
-    }
+    private var neverArms: Bool { proximity.status == .weak }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {

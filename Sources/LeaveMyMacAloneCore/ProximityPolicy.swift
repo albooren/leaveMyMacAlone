@@ -48,7 +48,9 @@ public struct ProximityPolicy: Sendable {
         lastSampleAt = now
         guard let level = smoothed(now: now) else { return }
         switch state {
-        case .waiting, .away:
+        case .waiting:
+            if level >= threshold { state = .near }
+        case .away:
             if level >= threshold + nearMargin { state = .near }
         case .near:
             if level < threshold { state = .leaving; leavingSince = now }
