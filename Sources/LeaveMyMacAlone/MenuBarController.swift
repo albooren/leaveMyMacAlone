@@ -119,7 +119,11 @@ final class MenuBarController {
                 self?.closePanel()
                 self?.updates.checkForUpdates()
             },
-            onChooseImage: { [weak self] in self?.chooseFloatingImage() }
+            onChooseImage: { [weak self] in self?.chooseFloatingImage() },
+            onOpenAuthorPage: { [weak self] in
+                self?.closePanel()
+                if let url = AuthorCredit.pageURL { NSWorkspace.shared.open(url) }
+            }
         )
         let hosting = FirstMouseHostingView(rootView: root)
         hosting.layoutSubtreeIfNeeded()

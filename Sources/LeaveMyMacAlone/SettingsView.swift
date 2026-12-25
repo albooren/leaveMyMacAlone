@@ -34,6 +34,8 @@ struct SettingsView: View {
     let onCheckForUpdates: () -> Void
     // Pick an image file for the moving icon (closes the panel while choosing).
     let onChooseImage: () -> Void
+    // Open the maker's page in the browser.
+    let onOpenAuthorPage: () -> Void
 
     static let size = CGSize(width: 680, height: 392)
     static let padding: CGFloat = 14
@@ -50,7 +52,8 @@ struct SettingsView: View {
          onCaptureIntruderEnabled: @escaping () -> Void,
          onOpenIntruderPhotos: @escaping () -> Void,
          onCheckForUpdates: @escaping () -> Void,
-         onChooseImage: @escaping () -> Void) {
+         onChooseImage: @escaping () -> Void,
+         onOpenAuthorPage: @escaping () -> Void) {
         self.store = store
         self.updates = updates
         self.recorder = recorder
@@ -61,6 +64,7 @@ struct SettingsView: View {
         self.onOpenIntruderPhotos = onOpenIntruderPhotos
         self.onCheckForUpdates = onCheckForUpdates
         self.onChooseImage = onChooseImage
+        self.onOpenAuthorPage = onOpenAuthorPage
         _page = State(initialValue: initialPage)
     }
 
@@ -82,6 +86,13 @@ struct SettingsView: View {
         }
         .padding(Self.padding)
         .frame(width: Self.size.width, height: Self.size.height)
+        .overlay(alignment: .bottomTrailing) {
+            if page == .home {
+                AuthorCredit(action: onOpenAuthorPage)
+                    .padding(.trailing, Self.padding + 4)
+                    .padding(.bottom, AuthorCredit.bottomMargin)
+            }
+        }
         // The panel window is borderless/clear, so the panel draws its own
         // surface: Liquid Glass (material on macOS 14–15).
         .glassSurface(RoundedRectangle(cornerRadius: 20, style: .continuous), fallback: .regularMaterial)

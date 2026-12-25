@@ -27,7 +27,7 @@ final class SettingsPanelTests: XCTestCase {
             store: store, updates: UpdateController(isLocked: { false }, startUpdater: false),
             recorder: recorder, initialPage: page,
             onLockNow: {}, onQuit: {}, onSliderEditing: { _ in }, onCaptureIntruderEnabled: {},
-            onOpenIntruderPhotos: {}, onCheckForUpdates: {}, onChooseImage: {}))
+            onOpenIntruderPhotos: {}, onCheckForUpdates: {}, onChooseImage: {}, onOpenAuthorPage: {}))
         view.frame = NSRect(origin: .zero, size: view.fittingSize)
         view.layoutSubtreeIfNeeded()
         return view
@@ -47,6 +47,17 @@ final class SettingsPanelTests: XCTestCase {
             store: store, onOpen: { _ in }, onCaptureIntruderEnabled: {}, onOpenIntruderPhotos: {})
             .frame(width: SettingsView.pageWidth))
         XCTAssertLessThanOrEqual(page.fittingSize.height, SettingsView.contentHeight)
+    }
+
+    /// The credit sits in the bottom corner, under the settings, without touching them.
+    func testCreditFitsBelowTheSettings() {
+        let page = NSHostingView(rootView: HomePage(
+            store: fullStore(), onOpen: { _ in }, onCaptureIntruderEnabled: {}, onOpenIntruderPhotos: {})
+            .frame(width: SettingsView.pageWidth))
+        let credit = NSHostingView(rootView: AuthorCredit(action: {}))
+        XCTAssertLessThanOrEqual(
+            SettingsView.padding + page.fittingSize.height + credit.fittingSize.height + AuthorCredit.bottomMargin,
+            SettingsView.size.height)
     }
 
     func testLeftColumnFits() {
