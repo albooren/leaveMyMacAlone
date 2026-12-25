@@ -103,6 +103,9 @@ struct SettingsView: View {
         // The panel window is borderless/clear, so the panel draws its own
         // surface: Liquid Glass (material on macOS 14–15).
         .glassSurface(RoundedRectangle(cornerRadius: 20, style: .continuous), fallback: .regularMaterial)
+        // The glass casts a faint shadow into the corners. Left there, the system takes the window
+        // for a rectangle and outlines it with a dark, square-cornered line.
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     private var detail: some View {
