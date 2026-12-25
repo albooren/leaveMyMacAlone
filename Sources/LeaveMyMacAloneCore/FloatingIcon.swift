@@ -17,9 +17,9 @@ public enum FloatingIconSize: String, CaseIterable, Sendable {
     /// Edge length on the real lock screen.
     public var lockScreenPoints: Double {
         switch self {
-        case .small: return 144
-        case .medium: return 200
-        case .large: return 280
+        case .small: return 208
+        case .medium: return 288
+        case .large: return 400
         }
     }
 
