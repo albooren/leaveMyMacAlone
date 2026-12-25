@@ -8,44 +8,44 @@ public enum FloatingIconKind: String, CaseIterable, Sendable {
     case image
 }
 
-/// How big the drifting icon is. Raw values are persisted.
-public enum FloatingIconSize: String, CaseIterable, Sendable {
-    case small
-    case medium
-    case large
+/// How big the drifting icon is, in percent of its usual size.
+public enum FloatingIconSize {
+    public static let range = 35...175
+    public static let defaultValue = 100
+
+    public static func clamp(_ percent: Int) -> Int { stepOfFive(percent, in: range) }
 
     /// Edge length on the real lock screen.
-    public var lockScreenPoints: Double {
-        switch self {
-        case .small: return 208
-        case .medium: return 288
-        case .large: return 400
-        }
-    }
+    public static func lockScreenPoints(_ percent: Int) -> Double { 288 * Double(percent) / 100 }
 
     /// Edge length in the menu's mini preview (the preview is roughly a
     /// quarter-scale lock screen; never so small the icon is unreadable).
-    public var previewPoints: Double {
-        max(12, (lockScreenPoints * 0.23).rounded())
+    public static func previewPoints(_ percent: Int) -> Double {
+        max(12, (lockScreenPoints(percent) * 0.23).rounded())
+    }
+
+    /// The three sizes of versions up to 1.4.0.
+    public static func percent(fromOldName name: String) -> Int? {
+        ["small": 70, "medium": 100, "large": 140][name]
     }
 }
 
-/// How fast the drifting icon moves. Raw values are persisted.
-public enum FloatingIconSpeed: String, CaseIterable, Sendable {
-    case slow
-    case medium
-    case fast
+/// How fast the drifting icon moves, in percent of its usual speed.
+public enum FloatingIconSpeed {
+    public static let range = 25...300
+    public static let defaultValue = 100
 
-    public var lockScreenPointsPerSecond: Double {
-        switch self {
-        case .slow: return 65
-        case .medium: return 130
-        case .fast: return 260
-        }
-    }
+    public static func clamp(_ percent: Int) -> Int { stepOfFive(percent, in: range) }
+
+    public static func lockScreenPointsPerSecond(_ percent: Int) -> Double { 130 * Double(percent) / 100 }
 
     /// In the menu's mini preview, which is about a quarter of the size.
-    public var previewPointsPerSecond: Double { lockScreenPointsPerSecond * 0.26 }
+    public static func previewPointsPerSecond(_ percent: Int) -> Double { lockScreenPointsPerSecond(percent) * 0.26 }
+}
+
+private func stepOfFive(_ percent: Int, in range: ClosedRange<Int>) -> Int {
+    let clamped = min(max(percent, range.lowerBound), range.upperBound)
+    return Int((Double(clamped) / 5).rounded()) * 5
 }
 
 /// DVD-screensaver motion along one axis: constant speed, reflecting off both
@@ -64,6 +64,15 @@ public enum BounceMath {
         let distance = (phase + speed * elapsed).truncatingRemainder(dividingBy: period)
         let d = distance < 0 ? distance + period : distance
         return d <= travel ? d : period - d
+    }
+
+    /// The phase that carries on from here when the speed or the room to move changes:
+    /// same direction, same share of the way across. Time starts over at 0.
+    public static func rebasedPhase(elapsed: Double, speed: Double, phase: Double,
+                                    travel: Double, newTravel: Double) -> Double {
+        guard travel > 0, newTravel > 0 else { return 0 }
+        let distance = (phase + speed * elapsed).truncatingRemainder(dividingBy: 2 * travel)
+        return distance * newTravel / travel
     }
 }
 

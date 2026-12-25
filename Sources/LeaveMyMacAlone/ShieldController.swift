@@ -62,8 +62,8 @@ final class OverlayModel: ObservableObject {
     @Published var away: AwayStatus?
     // Icon drifting DVD-style across the shield; nil = none.
     @Published var floating: FloatingIcon?
-    @Published var floatingSize: FloatingIconSize = .medium
-    @Published var floatingSpeed: FloatingIconSpeed = .medium
+    @Published var floatingSize = FloatingIconSize.defaultValue
+    @Published var floatingSpeed = FloatingIconSpeed.defaultValue
     // LockTextSize steps.
     @Published var messageTextSize = LockTextSize.defaultValue
     @Published var clockTextSize = LockTextSize.defaultValue
@@ -284,8 +284,8 @@ struct OverlayView: View {
                 .ignoresSafeArea()
 
             if let icon = model.floating, model.revealed, !model.unlocking {
-                BouncingIconView(icon: icon, size: model.floatingSize.lockScreenPoints,
-                                 speed: model.floatingSpeed.lockScreenPointsPerSecond)
+                BouncingIconView(icon: icon, size: FloatingIconSize.lockScreenPoints(model.floatingSize),
+                                 speed: FloatingIconSpeed.lockScreenPointsPerSecond(model.floatingSpeed))
                     .transition(.opacity)
             }
 
@@ -352,8 +352,8 @@ final class ShieldController {
     func show(opacity: Double,
               away: AwayStatus?,
               floating: FloatingIcon?,
-              floatingSize: FloatingIconSize,
-              floatingSpeed: FloatingIconSpeed,
+              floatingSize: Int,
+              floatingSpeed: Int,
               messageTextSize: Int,
               clockTextSize: Int,
               onInteract: @escaping () -> Void,

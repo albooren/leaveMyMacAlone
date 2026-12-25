@@ -125,11 +125,23 @@ final class SettingsPanelTests: XCTestCase {
         XCTAssertLessThanOrEqual(page.fittingSize.height, SettingsView.contentHeight - backButton)
     }
 
-    func testIconPageFitsWithoutScrolling() {
-        let page = NSHostingView(rootView: IconPage(store: fullStore(), onChooseImage: {})
-            .frame(width: SettingsView.pageWidth))
-        let backButton: CGFloat = 32
-        XCTAssertLessThanOrEqual(page.fittingSize.height, SettingsView.contentHeight - backButton)
+    func testIconPageFitsWithoutScrollingInEveryState() {
+        let picture = NSImage(size: NSSize(width: 300, height: 1200))
+        for kind in FloatingIconKind.allCases {
+            for image in [nil, picture] {
+                for pick in [nil, ImagePick.cancelled, .failed] {
+                    let store = fullStore()
+                    store.floatingKind = kind
+                    store.floatingImageName = String(repeating: "uzun-dosya-adı-", count: 10) + ".png"
+                    let page = NSHostingView(rootView: IconPage(
+                        store: store, pick: pick, loadImage: { image }, onChooseImage: {})
+                        .frame(width: SettingsView.pageWidth))
+                    let backButton: CGFloat = 32
+                    XCTAssertLessThanOrEqual(page.fittingSize.height, SettingsView.contentHeight - backButton)
+                    XCTAssertEqual(page.fittingSize.width, SettingsView.pageWidth)
+                }
+            }
+        }
     }
 
     func testLeftColumnFits() {

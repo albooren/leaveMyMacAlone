@@ -48,9 +48,11 @@ struct SettingsView: View {
     static let contentHeight = size.height - padding * 2
 
     @State private var page: PanelPage
+    /// Why the panel came back from the file picker without a new picture.
+    @State private var imagePick: ImagePick?
 
     init(store: AppSettingsStore, updates: UpdateController, recorder: ShortcutRecorder,
-         proximity: ProximityController, initialPage: PanelPage = .home,
+         proximity: ProximityController, initialPage: PanelPage = .home, imagePick: ImagePick? = nil,
          onLockNow: @escaping () -> Void, onQuit: @escaping () -> Void,
          onSliderEditing: @escaping (Bool) -> Void,
          onCaptureIntruderEnabled: @escaping () -> Void,
@@ -73,6 +75,7 @@ struct SettingsView: View {
         self.onOpenAuthorPage = onOpenAuthorPage
         self.onSetProximity = onSetProximity
         _page = State(initialValue: initialPage)
+        _imagePick = State(initialValue: imagePick)
     }
 
     var body: some View {
@@ -110,7 +113,10 @@ struct SettingsView: View {
 
     private var detail: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Button { page = .home } label: {
+            Button {
+                page = .home
+                imagePick = nil
+            } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 11, weight: .bold))
@@ -129,7 +135,7 @@ struct SettingsView: View {
                     switch page {
                     case .home: EmptyView()
                     case .message: MessagePage(store: store)
-                    case .icon: IconPage(store: store, onChooseImage: onChooseImage)
+                    case .icon: IconPage(store: store, pick: imagePick, onChooseImage: onChooseImage)
                     case .shortcut: ShortcutPage(store: store, recorder: recorder)
                     case .proximity:
                         ProximityPage(store: store, proximity: proximity, onSetEnabled: onSetProximity)
@@ -356,7 +362,7 @@ struct HomePage: View {
         switch store.floatingKind {
         case .none: Text("Yok")
         case .emoji: Text(verbatim: store.floatingEmoji)
-        case .image: Text("Kendi görselin")
+        case .image: Text("Kendi resmin")
         }
     }
 }

@@ -19,8 +19,9 @@ final class AppSettingsStore: ObservableObject {
     static let floatingKindKey = "floatingIconKind"
     static let floatingEmojiKey = "floatingEmoji"
     static let floatingImageNameKey = "floatingImageName"
-    static let floatingSizeKey = "floatingIconSize"
-    static let floatingSpeedKey = "floatingIconSpeed"
+    static let floatingSizeKey = "floatingIconSizePercent"
+    static let oldFloatingSizeKey = "floatingIconSize"
+    static let floatingSpeedKey = "floatingIconSpeedPercent"
     static let keepMediaPlayingKey = "keepMediaPlayingOnLock"
     static let lockShortcutKey = "lockShortcut"
     static let proximityEnabledKey = "proximityEnabled"
@@ -129,10 +130,11 @@ final class AppSettingsStore: ObservableObject {
         floatingKind = storedKind.flatMap(FloatingIconKind.init(rawValue:)) ?? .none
         floatingEmoji = defaults.string(forKey: Self.floatingEmojiKey) ?? "☕"
         floatingImageName = defaults.string(forKey: Self.floatingImageNameKey)
-        let storedSize = defaults.string(forKey: Self.floatingSizeKey)
-        floatingSize = storedSize.flatMap(FloatingIconSize.init(rawValue:)) ?? .medium
-        let storedSpeed = defaults.string(forKey: Self.floatingSpeedKey)
-        floatingSpeed = storedSpeed.flatMap(FloatingIconSpeed.init(rawValue:)) ?? .medium
+        let storedSize = defaults.object(forKey: Self.floatingSizeKey) as? Int
+        let oldSize = defaults.string(forKey: Self.oldFloatingSizeKey).flatMap(FloatingIconSize.percent(fromOldName:))
+        floatingSize = FloatingIconSize.clamp(storedSize ?? oldSize ?? FloatingIconSize.defaultValue)
+        let storedSpeed = defaults.object(forKey: Self.floatingSpeedKey) as? Int
+        floatingSpeed = FloatingIconSpeed.clamp(storedSpeed ?? FloatingIconSpeed.defaultValue)
         keepMediaPlaying = defaults.bool(forKey: Self.keepMediaPlayingKey)
 
         lockShortcut = defaults.string(forKey: Self.lockShortcutKey)
@@ -204,16 +206,16 @@ final class AppSettingsStore: ObservableObject {
         }
     }
 
-    /// How big the drifting icon is.
-    @Published var floatingSize: FloatingIconSize {
+    /// How big the drifting icon is, in percent.
+    @Published var floatingSize: Int {
         didSet {
-            defaults.set(floatingSize.rawValue, forKey: Self.floatingSizeKey)
+            defaults.set(floatingSize, forKey: Self.floatingSizeKey)
         }
     }
 
-    /// How fast the drifting icon moves.
-    @Published var floatingSpeed: FloatingIconSpeed {
-        didSet { defaults.set(floatingSpeed.rawValue, forKey: Self.floatingSpeedKey) }
+    /// How fast the drifting icon moves, in percent.
+    @Published var floatingSpeed: Int {
+        didSet { defaults.set(floatingSpeed, forKey: Self.floatingSpeedKey) }
     }
 
     /// What drifts around the lock screen.

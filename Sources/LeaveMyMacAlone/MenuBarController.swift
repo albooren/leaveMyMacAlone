@@ -110,7 +110,7 @@ final class MenuBarController {
         if panel == nil { openPanel() } else { closePanel() }
     }
 
-    func openPanel(page: PanelPage = .home) {
+    func openPanel(page: PanelPage = .home, imagePick: ImagePick? = nil) {
         guard panel == nil, let button = statusItem.button, let buttonWindow = button.window else { return }
 
         let root = SettingsView(
@@ -119,6 +119,7 @@ final class MenuBarController {
             recorder: recorder,
             proximity: proximity,
             initialPage: page,
+            imagePick: imagePick,
             onLockNow: { [weak self] in self?.closePanel(); self?.onLockNow() },
             onQuit: { [weak self] in self?.closePanel(); self?.onQuit() },
             onSliderEditing: { [weak self] editing in
@@ -183,11 +184,14 @@ final class MenuBarController {
     /// panel, run the picker, then reopen it to show the result.
     private func chooseFloatingImage() {
         closePanel()
-        if let name = FloatingImageStore.chooseAndImport() {
+        switch FloatingImageStore.chooseAndImport() {
+        case .success(let name):
             store.floatingImageName = name
             store.floatingKind = .image
+            openPanel(page: .icon)
+        case .failure(let error):
+            openPanel(page: .icon, imagePick: error.pick)
         }
-        openPanel(page: .icon)
     }
 
     private func installDismissMonitors() {

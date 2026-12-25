@@ -1,123 +1,189 @@
+import AppKit
 import SwiftUI
 import LeaveMyMacAloneCore
 
-/// What drifts around the lock screen.
+/// How the last trip to the file picker ended, when it brought no new picture.
+enum ImagePick: Equatable { case cancelled, failed }
+
+/// What drifts around the lock screen: nothing, an emoji or the owner's picture, with its
+/// size and speed always at the bottom.
 struct IconPage: View {
+    static let presetEmojis = ["☕", "🍔", "🎧", "💤", "👋", "🚀", "🐱", "🌴", "🏃"]
+    /// All of the page below its title.
+    static let height: CGFloat = SettingsView.contentHeight - 32
+
     @ObservedObject var store: AppSettingsStore
+    let pick: ImagePick?
+    let loadImage: () -> NSImage?
     let onChooseImage: () -> Void
 
-    static let presetEmojis = ["☕", "🍔", "🎧", "💤", "👋", "🚀", "🐱", "🌴", "🏃"]
+    @State private var tab: FloatingIconKind
+    @State private var showsFailure: Bool
 
-    @State private var showingPicker = false
+    init(store: AppSettingsStore, pick: ImagePick? = nil,
+         loadImage: @escaping () -> NSImage? = FloatingImageStore.load,
+         onChooseImage: @escaping () -> Void) {
+        self.store = store
+        self.pick = pick
+        self.loadImage = loadImage
+        self.onChooseImage = onChooseImage
+        _tab = State(initialValue: pick == nil ? store.floatingKind : .image)
+        _showsFailure = State(initialValue: pick == .failed)
+    }
 
-    /// An emoji picked from the palette that isn't one of the presets.
-    private var customEmoji: String? {
-        Self.presetEmojis.contains(store.floatingEmoji) ? nil : store.floatingEmoji
+    /// The picture tab leaves the current icon alone until there is a picture to show.
+    static func kind(for tab: FloatingIconKind, hasImage: Bool, current: FloatingIconKind) -> FloatingIconKind {
+        tab == .image && !hasImage ? current : tab
+    }
+
+    /// The chosen emoji, the presets, then everything else.
+    static func emojis(first chosen: String) -> [String] {
+        let top = [chosen] + presetEmojis.filter { $0 != chosen }
+        return top + EmojiCatalog.all.filter { !top.contains($0) }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 6) {
-                IconTile(selected: store.floatingKind == .none, label: "Simge yok") {
-                    Image(systemName: "nosign").foregroundStyle(.secondary)
-                } action: {
-                    store.floatingKind = .none
-                }
-                ForEach(Self.presetEmojis, id: \.self) { emoji in
-                    IconTile(selected: store.floatingKind == .emoji && store.floatingEmoji == emoji,
-                             label: LocalizedStringKey(emoji)) {
-                        Text(verbatim: emoji).font(.system(size: 19))
-                    } action: {
-                        store.floatingEmoji = emoji
-                        store.floatingKind = .emoji
-                    }
-                }
-                IconTile(selected: showingPicker || (store.floatingKind == .emoji && customEmoji != nil),
-                         label: "Diğer emojiler") {
-                    if let custom = customEmoji, !showingPicker {
-                        Text(verbatim: custom).font(.system(size: 19))
-                    } else {
-                        Image(systemName: showingPicker ? "chevron.up" : "ellipsis")
-                            .foregroundStyle(.secondary)
-                    }
-                } action: {
-                    showingPicker.toggle()
-                }
-                IconTile(selected: store.floatingKind == .image, label: "Görsel") {
-                    Image(systemName: "photo")
-                        .foregroundStyle(store.floatingKind == .image ? Color.accentColor : .secondary)
-                } action: {
-                    if store.floatingImageName != nil, FloatingImageStore.load() != nil {
-                        store.floatingKind = .image
-                    } else {
-                        onChooseImage()
-                    }
-                }
+        VStack(spacing: 10) {
+            Picker("Hareketli simge", selection: $tab) {
+                Text("Yok").tag(FloatingIconKind.none)
+                Text("Emoji").tag(FloatingIconKind.emoji)
+                Text("Resim").tag(FloatingIconKind.image)
             }
-            .glassGrouped(spacing: 6)
-
-            if showingPicker {
-                EmojiPicker { emoji in
-                    store.floatingEmoji = emoji
-                    store.floatingKind = .emoji
-                    showingPicker = false
-                }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            .fillsWidth()
+            .onChange(of: tab) { _, tab in
+                showsFailure = false
+                store.floatingKind = Self.kind(for: tab, hasImage: loadImage() != nil, current: store.floatingKind)
             }
 
-            if store.floatingKind == .image, let name = store.floatingImageName {
-                HStack(spacing: 8) {
-                    if let image = FloatingImageStore.load() {
-                        Image(nsImage: image)
-                            .resizable()
-                            .aspectRatio(contentMode: .fit)
-                            .frame(width: 24, height: 24)
-                    }
+            Group {
+                switch tab {
+                case .none: noIcon
+                case .emoji: EmojiPicker(store: store)
+                case .image: PicturePicker(image: loadImage(), name: store.floatingImageName,
+                                           showsFailure: showsFailure, onChoose: onChooseImage)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .modifier(PanelCard())
+
+            VStack(spacing: 8) {
+                PercentSlider(title: "Boyut", percent: $store.floatingSize, range: FloatingIconSize.range,
+                              low: ("circle.fill", 6), high: ("circle.fill", 15))
+                Divider()
+                PercentSlider(title: "Hız", percent: $store.floatingSpeed, range: FloatingIconSpeed.range,
+                              low: ("tortoise.fill", 12), high: ("hare.fill", 12))
+            }
+            .modifier(PanelCard())
+            .disabled(store.floatingKind == .none)
+            .opacity(store.floatingKind == .none ? 0.4 : 1)
+        }
+        .frame(height: Self.height)
+    }
+
+    private var noIcon: some View {
+        VStack(spacing: 6) {
+            Text("Hareketli simge yok").font(.system(size: 13, weight: .semibold))
+            Text("Kilit ekranında yalnızca mesaj ve saat görünür.")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+    }
+}
+
+/// Title · smallest · slider · largest · "%140".
+private struct PercentSlider: View {
+    let title: LocalizedStringKey
+    @Binding var percent: Int
+    let range: ClosedRange<Int>
+    let low: (symbol: String, size: CGFloat)
+    let high: (symbol: String, size: CGFloat)
+
+    /// Without `step:`, which would draw a tick mark for every one of them.
+    private var value: Binding<Double> {
+        Binding(get: { Double(percent) }, set: { percent = Int(($0 / 5).rounded()) * 5 })
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.system(size: 13, weight: .medium))
+                .frame(width: 44, alignment: .leading)
+            symbol(low)
+            Slider(value: value, in: Double(range.lowerBound)...Double(range.upperBound))
+                .controlSize(.small)
+                .accessibilityLabel(title)
+                .accessibilityValue(Text(Double(percent) / 100, format: .percent))
+            symbol(high)
+            Text(Double(percent) / 100, format: .percent)
+                .font(.system(size: 12)).monospacedDigit()
+                .foregroundStyle(.secondary)
+                .frame(width: 42, alignment: .trailing)
+        }
+        .frame(height: 22)
+    }
+
+    private func symbol(_ symbol: (symbol: String, size: CGFloat)) -> some View {
+        Image(systemName: symbol.symbol)
+            .font(.system(size: symbol.size))
+            .foregroundStyle(.secondary)
+            .frame(width: 20)
+            .accessibilityHidden(true)
+    }
+}
+
+/// The owner's picture, or a place to add one.
+private struct PicturePicker: View {
+    let image: NSImage?
+    let name: String?
+    let showsFailure: Bool
+    let onChoose: () -> Void
+
+    var body: some View {
+        VStack(spacing: 10) {
+            if let image {
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: 200, maxHeight: 92)
+                    .accessibilityHidden(true)
+                if let name, !showsFailure {
                     Text(verbatim: name)
-                        .font(.caption)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    Spacer(minLength: 0)
-                    Button("Değiştir", action: onChooseImage)
-                        .buttonStyle(.link)
-                        .font(.caption)
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 6)
-                .background(Color.black.opacity(0.18), in: RoundedRectangle(cornerRadius: 8))
+            } else {
+                Image(systemName: "photo")
+                    .font(.system(size: 34, weight: .light))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                if !showsFailure {
+                    Text("PNG, JPEG veya HEIC").font(.system(size: 12)).foregroundStyle(.secondary)
+                }
             }
-
-            if store.floatingKind != .none {
-                HStack(spacing: 8) {
-                    Text("Boyut")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 50, alignment: .leading)
-                    Picker("Boyut", selection: $store.floatingSize) {
-                        Text("Küçük").tag(FloatingIconSize.small)
-                        Text("Orta").tag(FloatingIconSize.medium)
-                        Text("Büyük").tag(FloatingIconSize.large)
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .controlSize(.small)
-                }
-                HStack(spacing: 8) {
-                    Text("Hız")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 50, alignment: .leading)
-                    Picker("Hız", selection: $store.floatingSpeed) {
-                        Text("Yavaş").tag(FloatingIconSpeed.slow)
-                        Text("Orta").tag(FloatingIconSpeed.medium)
-                        Text("Hızlı").tag(FloatingIconSpeed.fast)
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .controlSize(.small)
-                }
+            if showsFailure {
+                Text("Bu dosya okunamadı. PNG, JPEG veya HEIC bir resim dene.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.orange)
+                    .multilineTextAlignment(.center)
+            }
+            if image == nil, !showsFailure {
+                Button("Resim seç…", action: onChoose).buttonStyle(.borderedProminent)
+            } else {
+                Button("Başka resim seç…", action: onChoose).buttonStyle(.bordered)
             }
         }
-        .modifier(PanelCard())
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay {
+            if image == nil {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.22), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+            }
+        }
     }
 }
 
@@ -125,86 +191,98 @@ struct IconPage: View {
 /// Symbols window can't be used: it lives in another process — clicking it
 /// dismisses this panel — and it types into the *active* app, which this
 /// non-activating panel never is, so the pick would be lost.)
-struct EmojiPicker: View {
-    let onPick: (String) -> Void
+private struct EmojiPicker: View {
+    @ObservedObject var store: AppSettingsStore
 
+    /// Fixed while the page is open: a list that reorders under the pointer is confusing.
+    @State private var all: [String]
     @State private var query = ""
-    @FocusState private var searchFocused: Bool
 
-    private var results: [String] { EmojiCatalog.search(query) }
+    init(store: AppSettingsStore) {
+        self.store = store
+        _all = State(initialValue: IconPage.emojis(first: store.floatingEmoji))
+    }
+
+    private var results: [String] {
+        query.trimmingCharacters(in: .whitespaces).isEmpty ? all : EmojiCatalog.search(query)
+    }
 
     var body: some View {
-        VStack(spacing: 6) {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                TextField("Ara (İngilizce: cat, pizza, heart)", text: $query)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 12))
-                    .focused($searchFocused)
-            }
-            .padding(.horizontal, 8)
-            .frame(height: 26)
-            .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
-
-            ScrollView {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 8), spacing: 2) {
-                    ForEach(results, id: \.self) { emoji in
-                        Button { onPick(emoji) } label: {
-                            Text(verbatim: emoji)
-                                .font(.system(size: 20))
-                                .frame(maxWidth: .infinity, minHeight: 30)
-                                .contentShape(Rectangle())
+        VStack(spacing: 8) {
+            searchField
+            if results.isEmpty {
+                VStack(spacing: 4) {
+                    Text("Sonuç yok").font(.system(size: 13, weight: .semibold))
+                    Text("İngilizce bir kelime dene: cat, pizza, heart")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 6) {
+                        ForEach(results, id: \.self) { emoji in
+                            EmojiTile(emoji: emoji, selected: store.floatingEmoji == emoji) {
+                                store.floatingEmoji = emoji
+                            }
                         }
-                        .buttonStyle(EmojiCellStyle())
                     }
                 }
-                if results.isEmpty {
-                    Text("Sonuç yok")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .padding(.top, 20)
-                }
             }
-            .frame(height: 150)
         }
-        .padding(6)
-        .background(Color.black.opacity(0.18), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .onAppear { searchFocused = true }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+            TextField("Ara (İngilizce: cat, pizza, heart)", text: $query)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12))
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 12)).foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Aramayı temizle")
+            }
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 28)
+        .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
     }
 }
 
-struct EmojiCellStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(configuration.isPressed ? Color.accentColor.opacity(0.3) : .clear,
-                        in: RoundedRectangle(cornerRadius: 6))
-    }
-}
-
-struct IconTile<Content: View>: View {
+/// Flat rather than glass: there are over a thousand of them.
+private struct EmojiTile: View {
+    let emoji: String
     let selected: Bool
-    let label: LocalizedStringKey
-    @ViewBuilder let content: () -> Content
     let action: () -> Void
 
+    @State private var hovering = false
+
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         Button(action: action) {
-            content()
-                .frame(maxWidth: .infinity, minHeight: 36)
-                .glassSurface(RoundedRectangle(cornerRadius: 10, style: .continuous),
-                              tint: selected ? Color.accentColor.opacity(0.45) : nil,
-                              interactive: true)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 1.5)
-                )
+            Text(verbatim: emoji)
+                .font(.system(size: 24))
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(selected ? Color.accentColor.opacity(0.4) : Color.primary.opacity(hovering ? 0.16 : 0.08),
+                            in: shape)
+                .overlay(shape.strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 1.5))
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
-        .help(label)
-        .accessibilityLabel(label)
+        .onHover { hovering = $0 }
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+private extension View {
+    /// Segmented pickers hug their labels from macOS 26 on; before that they fill the width.
+    @ViewBuilder
+    func fillsWidth() -> some View {
+        if #available(macOS 26.0, *) { buttonSizing(.flexible) } else { self }
     }
 }

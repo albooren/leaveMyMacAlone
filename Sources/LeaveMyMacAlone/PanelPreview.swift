@@ -15,16 +15,16 @@ struct MiniLockPreview: View {
             .frame(height: 232)
             .background(AbstractDesktop())
             .overlay(Color.black.opacity(store.overlayOpacity))
-            .overlay(content)
             .overlay {
                 if let icon = previewIcon {
-                    BouncingIconView(icon: icon, size: store.floatingSize.previewPoints,
-                                     speed: store.floatingSpeed.previewPointsPerSecond)
+                    BouncingIconView(icon: icon, size: FloatingIconSize.previewPoints(store.floatingSize),
+                                     speed: FloatingIconSpeed.previewPointsPerSecond(store.floatingSpeed))
                         .padding(6)
                         // Restart the drift when the icon changes.
                         .id(iconIdentity)
                 }
             }
+            .overlay(content)
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 
@@ -69,7 +69,7 @@ struct MiniLockPreview: View {
     }
 
     private var iconIdentity: String {
-        "\(store.floatingKind.rawValue)|\(store.floatingEmoji)|\(store.floatingImageName ?? "")|\(store.floatingSize.rawValue)|\(store.floatingSpeed.rawValue)"
+        "\(store.floatingKind.rawValue)|\(store.floatingEmoji)|\(store.floatingImageName ?? "")"
     }
 
     private func headlineText(_ headline: AwayStatus.Headline) -> Text {
