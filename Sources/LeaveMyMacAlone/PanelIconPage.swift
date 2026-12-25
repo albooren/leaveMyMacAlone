@@ -147,7 +147,7 @@ private struct PicturePicker: View {
                 Image(nsImage: image)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
-                    .frame(maxWidth: 200, maxHeight: 92)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity) // whatever the texts leave
                     .accessibilityHidden(true)
                 if let name, !showsFailure {
                     Text(verbatim: name)
