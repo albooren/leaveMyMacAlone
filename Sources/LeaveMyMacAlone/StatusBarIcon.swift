@@ -12,13 +12,17 @@ enum StatusBarIcon {
     private static let progressLength: CGFloat = 8
     private static let fadedAlpha: CGFloat = 0.35
 
-    static func make() -> NSImage {
+    /// `warning` adds a dot: something the owner relies on isn't working.
+    static func make(warning: Bool = false) -> NSImage {
         let image = NSImage(size: NSSize(width: side, height: side), flipped: true) { _ in
             draw()
+            if warning { drawWarningDot() }
             return true
         }
         image.isTemplate = true
-        image.accessibilityDescription = "Leave My Mac Alone"
+        image.accessibilityDescription = warning
+            ? NSLocalizedString("Leave My Mac Alone, dikkat gerekiyor", comment: "Menu bar icon with a warning")
+            : "Leave My Mac Alone"
         return image
     }
 
@@ -45,6 +49,16 @@ enum StatusBarIcon {
         NSBezierPath(roundedRect: NSRect(x: 9.35, y: 12.3, width: 1.3, height: 2.7),
                      xRadius: 0.65, yRadius: 0.65).fill()
         NSGraphicsContext.current?.compositingOperation = .sourceOver
+    }
+
+    /// Bottom right, with a clear ring so it stays readable against the shield.
+    private static func drawWarningDot() {
+        let dot = NSRect(x: 13, y: 13, width: 6, height: 6)
+        NSGraphicsContext.current?.compositingOperation = .clear
+        NSBezierPath(ovalIn: dot.insetBy(dx: -1.5, dy: -1.5)).fill()
+        NSGraphicsContext.current?.compositingOperation = .sourceOver
+        NSColor.black.setFill()
+        NSBezierPath(ovalIn: dot).fill()
     }
 
     /// Starts at the bottom of the left leg so the solid part grows clockwise.

@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import Combine
 import SwiftUI
 import UserNotifications
 import LeaveMyMacAloneCore
@@ -27,23 +28,33 @@ final class MenuBarController {
 
     var onLockNow: () -> Void = {}
     var onQuit: () -> Void = {}
+    var onSetProximity: (Bool) -> Void = { _ in }
 
     private let store: AppSettingsStore
     private let updates: UpdateController
     private let recorder: ShortcutRecorder
+    private let proximity: ProximityController
+    private var warningObserver: AnyCancellable?
     private let statusItem: NSStatusItem
     private let preview: PreviewOverlayController
     private var panel: KeyablePanel?
     private var globalClickMonitor: Any?
     private var localKeyMonitor: Any?
 
-    init(store: AppSettingsStore, updates: UpdateController, recorder: ShortcutRecorder) {
+    init(store: AppSettingsStore, updates: UpdateController, recorder: ShortcutRecorder,
+         proximity: ProximityController) {
         self.store = store
         self.updates = updates
         self.recorder = recorder
+        self.proximity = proximity
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         self.preview = PreviewOverlayController(store: store)
         configureStatusButton()
+        // The owner relies on the proximity lock without looking at it, so a problem has
+        // to show in the menu bar.
+        warningObserver = proximity.$status.map(\.needsWarning).removeDuplicates().sink { [weak self] warning in
+            self?.statusItem.button?.image = StatusBarIcon.make(warning: warning)
+        }
     }
 
     /// When the user enables intruder capture, request Camera permission now (a
@@ -99,13 +110,14 @@ final class MenuBarController {
         if panel == nil { openPanel() } else { closePanel() }
     }
 
-    private func openPanel(page: PanelPage = .home) {
-        guard let button = statusItem.button, let buttonWindow = button.window else { return }
+    func openPanel(page: PanelPage = .home) {
+        guard panel == nil, let button = statusItem.button, let buttonWindow = button.window else { return }
 
         let root = SettingsView(
             store: store,
             updates: updates,
             recorder: recorder,
+            proximity: proximity,
             initialPage: page,
             onLockNow: { [weak self] in self?.closePanel(); self?.onLockNow() },
             onQuit: { [weak self] in self?.closePanel(); self?.onQuit() },
@@ -123,7 +135,8 @@ final class MenuBarController {
             onOpenAuthorPage: { [weak self] in
                 self?.closePanel()
                 if let url = AuthorCredit.pageURL { NSWorkspace.shared.open(url) }
-            }
+            },
+            onSetProximity: { [weak self] in self?.onSetProximity($0) }
         )
         let hosting = FirstMouseHostingView(rootView: root)
         hosting.layoutSubtreeIfNeeded()
@@ -215,7 +228,7 @@ final class MenuBarController {
         return window.convertToScreen(button.convert(button.bounds, to: nil))
     }
 
-    private func closePanel() {
+    func closePanel() {
         recorder.stop()          // a closed panel must leave the shortcut working
         preview.stop()           // revert the screen to normal
         if let monitor = globalClickMonitor { NSEvent.removeMonitor(monitor); globalClickMonitor = nil }

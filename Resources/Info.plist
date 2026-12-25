@@ -33,6 +33,8 @@
 	<string>14.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Seçtiğin cihaz uzaklaşınca Mac'i kilitlemek için Bluetooth kullanılır.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Kilidi açmaya çalışan kişinin fotoğrafını çekmek için kamera kullanılır.</string>
 	<key>NSFaceIDUsageDescription</key>

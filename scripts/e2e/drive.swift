@@ -16,7 +16,7 @@
 import AppKit
 import ApplicationServices
 
-let deadmanSeconds = 45
+let deadmanSeconds = 60
 let bundleID = "com.alperenkisi.leavemymacalone"
 
 // MARK: - Helpers
@@ -174,7 +174,8 @@ if scenario == "slow-check-near-timeout" {
     testEnvironment["LMMA_TEST_VERIFY_DELAY"] = "3"
 }
 // Its own settings, so the owner's shortcut is never touched.
-let settingsSuite = scenario == "custom-shortcut" ? "lmma-e2e" : nil
+let settingsSuite = ["custom-shortcut", "proximity-lock"].contains(scenario) ? "lmma-e2e" : nil
+if scenario == "proximity-lock" { testEnvironment["LMMA_TEST_PROXIMITY"] = "1" }
 testEnvironment["LMMA_TEST_SETTINGS_SUITE"] = settingsSuite
 proc.environment = ProcessInfo.processInfo.environment.merging(testEnvironment) { $1 }
 try proc.run()
@@ -218,6 +219,10 @@ func openMenu() -> Bool {
     }
     AXUIElementPerformAction(item, "AXPress" as CFString)
     return true
+}
+
+func menuPanelOpen() -> Bool {
+    findButton(in: axApp(pid)) { $0.contains("Şimdi Kilitle") || $0.contains("Lock Now") } != nil
 }
 
 /// Press a button in the open menu panel, by its Turkish or English label.
@@ -479,13 +484,25 @@ if scenario == "custom-shortcut" {
     lockWithCustomShortcut()
 }
 
-guard scenario == "custom-shortcut" || lockThroughMenu() else {
+if scenario == "proximity-lock" {
+    // The scripted device leaves within seconds; if someone is typing on this Mac the lock
+    // waits up to 30 seconds more.
+    check(openMenu() && waitUntil(3) { menuPanelOpen() }, "the panel is open when the device leaves")
+    check(waitUntil(38) { !shieldBounds(pid).isEmpty }, "the Mac locks by itself")
+}
+
+guard ["custom-shortcut", "proximity-lock"].contains(scenario) || lockThroughMenu() else {
     check(false, "\(scenario): could not lock (does this terminal have Accessibility permission?)")
     finish(1)
 }
 spin(0.8)
 
 switch scenario {
+
+case "proximity-lock":
+    check(!menuPanelOpen(), "the panel is gone")
+    check(everyDisplayCovered(pid) && kioskInForce(), "the lock is complete")
+    check(locked(), "in front of everything else")
 
 case "custom-shortcut":
     check(everyDisplayCovered(pid) && kioskInForce(), "the lock is complete")

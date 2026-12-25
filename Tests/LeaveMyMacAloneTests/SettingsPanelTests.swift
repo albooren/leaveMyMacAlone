@@ -21,13 +21,17 @@ final class SettingsPanelTests: XCTestCase {
         return store
     }
 
+    private func proximity(_ store: AppSettingsStore) -> ProximityController {
+        ProximityController(store: store, ticksItself: false)
+    }
+
     private func panel(_ store: AppSettingsStore, page: PanelPage) -> NSHostingView<SettingsView> {
         let recorder = ShortcutRecorder(store: store, systemShortcuts: { [] }, suspend: {}, activate: { _ in true })
         let view = NSHostingView(rootView: SettingsView(
             store: store, updates: UpdateController(isLocked: { false }, startUpdater: false),
-            recorder: recorder, initialPage: page,
+            recorder: recorder, proximity: proximity(store), initialPage: page,
             onLockNow: {}, onQuit: {}, onSliderEditing: { _ in }, onCaptureIntruderEnabled: {},
-            onOpenIntruderPhotos: {}, onCheckForUpdates: {}, onChooseImage: {}, onOpenAuthorPage: {}))
+            onOpenIntruderPhotos: {}, onCheckForUpdates: {}, onChooseImage: {}, onOpenAuthorPage: {}, onSetProximity: { _ in }))
         view.frame = NSRect(origin: .zero, size: view.fittingSize)
         view.layoutSubtreeIfNeeded()
         return view
@@ -36,7 +40,7 @@ final class SettingsPanelTests: XCTestCase {
     func testPanelIsWideAndTheSameSizeOnEveryPage() {
         let store = fullStore()
         for page in PanelPage.allCases {
-            XCTAssertEqual(panel(store, page: page).fittingSize, NSSize(width: 680, height: 392), "\(page)")
+            XCTAssertEqual(panel(store, page: page).fittingSize, NSSize(width: 680, height: 432), "\(page)")
         }
     }
 
@@ -44,15 +48,16 @@ final class SettingsPanelTests: XCTestCase {
     func testMainPageFitsWithoutScrolling() {
         let store = fullStore()
         let page = NSHostingView(rootView: HomePage(
-            store: store, onOpen: { _ in }, onCaptureIntruderEnabled: {}, onOpenIntruderPhotos: {})
+            store: store, proximity: proximity(store), onOpen: { _ in }, onCaptureIntruderEnabled: {}, onOpenIntruderPhotos: {})
             .frame(width: SettingsView.pageWidth))
         XCTAssertLessThanOrEqual(page.fittingSize.height, SettingsView.contentHeight)
     }
 
     /// The credit sits in the bottom corner, under the settings, without touching them.
     func testCreditFitsBelowTheSettings() {
+        let store = fullStore()
         let page = NSHostingView(rootView: HomePage(
-            store: fullStore(), onOpen: { _ in }, onCaptureIntruderEnabled: {}, onOpenIntruderPhotos: {})
+            store: store, proximity: proximity(store), onOpen: { _ in }, onCaptureIntruderEnabled: {}, onOpenIntruderPhotos: {})
             .frame(width: SettingsView.pageWidth))
         let credit = NSHostingView(rootView: AuthorCredit(action: {}))
         XCTAssertLessThanOrEqual(

@@ -12,7 +12,7 @@ struct MiniLockPreview: View {
         // A fixed-size base keeps every layer (and the pills) inside the box.
         Color.clear
             .frame(maxWidth: .infinity)
-            .frame(height: 192)
+            .frame(height: 232)
             .background(AbstractDesktop())
             .overlay(Color.black.opacity(store.overlayOpacity))
             .overlay(content)

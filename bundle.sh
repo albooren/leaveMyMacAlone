@@ -6,7 +6,9 @@ BUNDLE_ID="com.alperenkisi.leavemymacalone"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # 1) Build the executable in release.
-swift build -c release
+# EXTRA_SWIFT_FLAGS="-Xswiftc -DPROXIMITY_LOG" records signal readings for tuning.
+# shellcheck disable=SC2086
+swift build -c release ${EXTRA_SWIFT_FLAGS:-}
 
 # 2) Locate the built binary (robust to arch/triple changes).
 BIN_DIR="$(swift build -c release --show-bin-path)"

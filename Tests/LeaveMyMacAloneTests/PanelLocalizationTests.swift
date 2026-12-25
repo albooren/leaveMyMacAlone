@@ -8,7 +8,8 @@ final class PanelLocalizationTests: XCTestCase {
         let table = root.appendingPathComponent("Resources/en.lproj/Localizable.strings")
         let english = try XCTUnwrap(NSDictionary(contentsOf: table) as? [String: String])
         let sources = root.appendingPathComponent("Sources/LeaveMyMacAlone")
-        let files = ["SettingsView", "PanelPreview", "PanelPages", "PanelIconPage", "PanelShortcutPage", "PanelComponents"]
+        let files = ["SettingsView", "PanelPreview", "PanelPages", "PanelIconPage", "PanelShortcutPage",
+                     "PanelProximityPage", "PanelComponents", "StatusBarIcon"]
         // A literal starting with a letter, passed as text or a label or returned as one.
         let pattern = try NSRegularExpression(
             pattern: #"(?:Text\(|GroupLabel\(|title: |label: |subtitle: |info: |placeholder: |return |\.help\(|accessibilityLabel\(|TextField\(|Toggle\(|Picker\(|Button\(|NSLocalizedString\()"([^"\\]*\p{L}[^"\\]*)""#)

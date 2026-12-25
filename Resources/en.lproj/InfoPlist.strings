@@ -1,3 +1,4 @@
 /* Name shown in Finder, the Dock, System Settings and permission prompts. */
 "CFBundleDisplayName" = "Leave My Mac Alone";
 "CFBundleName" = "Leave My Mac Alone";
+"NSBluetoothAlwaysUsageDescription" = "Bluetooth is used to lock your Mac when the device you choose moves away.";

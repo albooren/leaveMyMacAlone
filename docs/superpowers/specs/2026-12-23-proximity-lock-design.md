@@ -7,6 +7,21 @@
 "Karar (sahip)" kullanıcının söylediği, "Karar (öneri)" tasarımı yazanın seçtiği ve
 itiraz edilebilecek noktadır.
 
+## Değişiklikler (2026-12-25, Aşama 0 ölçümünden sonra)
+
+Aşağıdaki sayılar metnin geri kalanındakilerin yerine geçer.
+
+- **Ölçüm (iPhone, 45 dk):** kimlik sabit, okuma sürekli; iPhone bağlantıyı dakikada bir
+  koparıp saniyeler içinde geri geliyor. Aynı odada masa ile uzak nokta farkı 7–9 dB, yani
+  10 dB'lik geçme koşulu sağlanmadı. Kullanıcı yine de uygulama içinde denemek istedi.
+- Sinyal tek başına yetmediği için kilit, 8 sn zayıf sinyalin yanında **10 sn klavye/fare
+  sessizliği** ister; erteleme en çok 22 sn, toplam en geç 30 sn.
+- Yürüyerek ayar 7 dB farkı kabul eder ve 15 + 15 + 15 sn sürer. Eşik aralığı −90…−40,
+  varsayılan −65; elle ayarda pay 3 dB.
+- Bu değerlerle kaydın tekrarı (−59): 6 kalkışın 5'i 14–20 sn'de, masada 0 yanlış kilit.
+- Arayüz kart değil, yeni panelde "Masadan kalkınca" satırı ve sayfasıdır.
+- Saat (Apple Watch) henüz ölçülmedi.
+
 ## Amaç
 
 Kullanıcı, seçtiği Bluetooth cihazıyla Mac'ten uzaklaşınca Mac kendiliğinden kilitlensin.

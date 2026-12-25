@@ -31,7 +31,8 @@ let package = Package(
                 .linkedFramework("Carbon"),
                 .linkedFramework("AVFoundation"),
                 .linkedFramework("UserNotifications"),
-                .linkedFramework("CoreImage")
+                .linkedFramework("CoreImage"),
+                .linkedFramework("CoreBluetooth")
             ]
         ),
         .testTarget(

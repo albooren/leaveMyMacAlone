@@ -20,6 +20,11 @@ final class AppSettingsStore: ObservableObject {
     static let floatingSizeKey = "floatingIconSize"
     static let keepMediaPlayingKey = "keepMediaPlayingOnLock"
     static let lockShortcutKey = "lockShortcut"
+    static let proximityEnabledKey = "proximityEnabled"
+    static let proximityDeviceIDKey = "proximityDeviceID"
+    static let proximityDeviceNameKey = "proximityDeviceName"
+    static let proximityThresholdKey = "proximityThreshold"
+    static let proximityNearMarginKey = "proximityNearMargin"
 
     /// Notified on every committed change so a live consumer (the shield
     /// window) can update its alpha while the user drags the slider.
@@ -121,6 +126,38 @@ final class AppSettingsStore: ObservableObject {
 
         lockShortcut = defaults.string(forKey: Self.lockShortcutKey)
             .flatMap(LockShortcut.init(storageValue:)) ?? .standard
+
+        proximityEnabled = defaults.bool(forKey: Self.proximityEnabledKey)
+        proximityDeviceID = defaults.string(forKey: Self.proximityDeviceIDKey).flatMap(UUID.init(uuidString:))
+        proximityDeviceName = defaults.string(forKey: Self.proximityDeviceNameKey)
+        let storedThreshold = defaults.object(forKey: Self.proximityThresholdKey) as? Int
+        proximityThreshold = ProximityThreshold.clamp(storedThreshold ?? ProximityThreshold.defaultValue)
+        let storedMargin = defaults.object(forKey: Self.proximityNearMarginKey) as? Int
+        proximityNearMargin = ProximityThreshold.clampMargin(storedMargin ?? ProximityThreshold.defaultMargin)
+    }
+
+    /// Lock when the chosen device moves away. Default off; Bluetooth is untouched while off.
+    @Published var proximityEnabled: Bool {
+        didSet { defaults.set(proximityEnabled, forKey: Self.proximityEnabledKey) }
+    }
+
+    /// The chosen device. The identifier only means something on this Mac.
+    @Published var proximityDeviceID: UUID? {
+        didSet { defaults.set(proximityDeviceID?.uuidString, forKey: Self.proximityDeviceIDKey) }
+    }
+
+    @Published var proximityDeviceName: String? {
+        didSet { defaults.set(proximityDeviceName, forKey: Self.proximityDeviceNameKey) }
+    }
+
+    /// Signal strength (dBm) below which the device counts as away.
+    @Published var proximityThreshold: Int {
+        didSet { defaults.set(proximityThreshold, forKey: Self.proximityThresholdKey) }
+    }
+
+    /// How far above the threshold the signal must be to count as back.
+    @Published var proximityNearMargin: Int {
+        didSet { defaults.set(proximityNearMargin, forKey: Self.proximityNearMarginKey) }
     }
 
     /// The system-wide key combination that locks the Mac. Set by ShortcutRecorder,

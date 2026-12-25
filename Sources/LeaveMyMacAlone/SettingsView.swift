@@ -2,7 +2,7 @@ import SwiftUI
 import LeaveMyMacAloneCore
 
 enum PanelPage: CaseIterable {
-    case home, message, icon, shortcut, updates
+    case home, message, icon, shortcut, proximity, updates
 
     var title: LocalizedStringKey {
         switch self {
@@ -10,6 +10,7 @@ enum PanelPage: CaseIterable {
         case .message: return "Mesaj ve dönüş saati"
         case .icon: return "Hareketli simge"
         case .shortcut: return "Kilitleme kısayolu"
+        case .proximity: return "Masadan kalkınca"
         case .updates: return "Güncellemeler"
         }
     }
@@ -22,6 +23,7 @@ struct SettingsView: View {
     @ObservedObject var store: AppSettingsStore
     let updates: UpdateController
     let recorder: ShortcutRecorder
+    let proximity: ProximityController
     let onLockNow: () -> Void
     let onQuit: () -> Void
     // true while the user is dragging the opacity slider; drives the live preview.
@@ -36,8 +38,10 @@ struct SettingsView: View {
     let onChooseImage: () -> Void
     // Open the maker's page in the browser.
     let onOpenAuthorPage: () -> Void
+    // Turn the proximity lock on (may ask for permissions first) or off.
+    let onSetProximity: (Bool) -> Void
 
-    static let size = CGSize(width: 680, height: 392)
+    static let size = CGSize(width: 680, height: 432)
     static let padding: CGFloat = 14
     static let sidebarWidth: CGFloat = 286
     static let pageWidth = size.width - sidebarWidth - padding * 3
@@ -46,17 +50,19 @@ struct SettingsView: View {
     @State private var page: PanelPage
 
     init(store: AppSettingsStore, updates: UpdateController, recorder: ShortcutRecorder,
-         initialPage: PanelPage = .home,
+         proximity: ProximityController, initialPage: PanelPage = .home,
          onLockNow: @escaping () -> Void, onQuit: @escaping () -> Void,
          onSliderEditing: @escaping (Bool) -> Void,
          onCaptureIntruderEnabled: @escaping () -> Void,
          onOpenIntruderPhotos: @escaping () -> Void,
          onCheckForUpdates: @escaping () -> Void,
          onChooseImage: @escaping () -> Void,
-         onOpenAuthorPage: @escaping () -> Void) {
+         onOpenAuthorPage: @escaping () -> Void,
+         onSetProximity: @escaping (Bool) -> Void) {
         self.store = store
         self.updates = updates
         self.recorder = recorder
+        self.proximity = proximity
         self.onLockNow = onLockNow
         self.onQuit = onQuit
         self.onSliderEditing = onSliderEditing
@@ -65,6 +71,7 @@ struct SettingsView: View {
         self.onCheckForUpdates = onCheckForUpdates
         self.onChooseImage = onChooseImage
         self.onOpenAuthorPage = onOpenAuthorPage
+        self.onSetProximity = onSetProximity
         _page = State(initialValue: initialPage)
     }
 
@@ -75,7 +82,7 @@ struct SettingsView: View {
                 .frame(width: Self.sidebarWidth)
             Group {
                 if page == .home {
-                    HomePage(store: store, onOpen: { page = $0 },
+                    HomePage(store: store, proximity: proximity, onOpen: { page = $0 },
                              onCaptureIntruderEnabled: onCaptureIntruderEnabled,
                              onOpenIntruderPhotos: onOpenIntruderPhotos)
                 } else {
@@ -121,6 +128,8 @@ struct SettingsView: View {
                     case .message: MessagePage(store: store)
                     case .icon: IconPage(store: store, onChooseImage: onChooseImage)
                     case .shortcut: ShortcutPage(store: store, recorder: recorder)
+                    case .proximity:
+                        ProximityPage(store: store, proximity: proximity, onSetEnabled: onSetProximity)
                     case .updates: UpdatesPage(updates: updates, onCheckForUpdates: onCheckForUpdates)
                     }
                 }
@@ -243,6 +252,7 @@ private struct LockNowButton: View {
 /// Every setting at a glance.
 struct HomePage: View {
     @ObservedObject var store: AppSettingsStore
+    @ObservedObject var proximity: ProximityController
     let onOpen: (PanelPage) -> Void
     let onCaptureIntruderEnabled: () -> Void
     let onOpenIntruderPhotos: () -> Void
@@ -273,6 +283,15 @@ struct HomePage: View {
             RowGroup {
                 NavigationRow(systemImage: "keyboard", title: "Kısayol", action: { onOpen(.shortcut) }) {
                     KeyCaps(shortcut: store.lockShortcut)
+                }
+                Divider()
+                NavigationRow(systemImage: "figure.walk", title: "Masadan kalkınca", action: { onOpen(.proximity) }) {
+                    HStack(spacing: 5) {
+                        if store.proximityEnabled {
+                            Circle().fill(proximity.status.color).frame(width: 7, height: 7)
+                        }
+                        Text(proximity.status.text)
+                    }
                 }
             }
 
