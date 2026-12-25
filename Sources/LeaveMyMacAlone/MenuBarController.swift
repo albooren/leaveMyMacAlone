@@ -31,15 +31,17 @@ final class MenuBarController {
 
     private let store: AppSettingsStore
     private let updates: UpdateController
+    private let recorder: ShortcutRecorder
     private let statusItem: NSStatusItem
     private let preview: PreviewOverlayController
     private var panel: KeyablePanel?
     private var globalClickMonitor: Any?
     private var localKeyMonitor: Any?
 
-    init(store: AppSettingsStore, updates: UpdateController) {
+    init(store: AppSettingsStore, updates: UpdateController, recorder: ShortcutRecorder) {
         self.store = store
         self.updates = updates
+        self.recorder = recorder
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         self.preview = PreviewOverlayController(store: store)
         configureStatusButton()

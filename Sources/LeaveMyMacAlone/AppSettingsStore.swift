@@ -19,6 +19,7 @@ final class AppSettingsStore: ObservableObject {
     static let floatingImageNameKey = "floatingImageName"
     static let floatingSizeKey = "floatingIconSize"
     static let keepMediaPlayingKey = "keepMediaPlayingOnLock"
+    static let lockShortcutKey = "lockShortcut"
 
     /// Notified on every committed change so a live consumer (the shield
     /// window) can update its alpha while the user drags the slider.
@@ -113,6 +114,17 @@ final class AppSettingsStore: ObservableObject {
         let storedSize = UserDefaults.standard.string(forKey: Self.floatingSizeKey)
         floatingSize = storedSize.flatMap(FloatingIconSize.init(rawValue:)) ?? .medium
         keepMediaPlaying = UserDefaults.standard.bool(forKey: Self.keepMediaPlayingKey)
+
+        lockShortcut = UserDefaults.standard.string(forKey: Self.lockShortcutKey)
+            .flatMap(LockShortcut.init(storageValue:)) ?? .standard
+    }
+
+    /// The system-wide key combination that locks the Mac. Set by ShortcutRecorder,
+    /// which also registers it.
+    @Published var lockShortcut: LockShortcut {
+        didSet {
+            UserDefaults.standard.set(lockShortcut.storageValue, forKey: Self.lockShortcutKey)
+        }
     }
 
     /// Let music/video keep playing when the Mac locks. Default off: locking

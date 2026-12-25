@@ -54,7 +54,13 @@ final class AppController {
         })
         self.updates = updates
 
-        let menu = MenuBarController(store: store, updates: updates)
+        let recorder = ShortcutRecorder(
+            store: store,
+            systemShortcuts: LockShortcut.enabledSystemShortcuts,
+            suspend: { [weak self] in self?.hotKey?.unregister() },
+            activate: { [weak self] in self?.hotKey?.register($0) ?? false })
+
+        let menu = MenuBarController(store: store, updates: updates, recorder: recorder)
         menu.onLockNow = { [weak self] in
             guard let self else { return }
             Task { @MainActor in self.lock() }
@@ -64,12 +70,14 @@ final class AppController {
         }
         menuBar = menu
 
-        // ⌃⌥⌘L locks the Mac. The kiosk turns global hot keys off while locked, so
+        // The owner's shortcut locks the Mac. The kiosk turns global hot keys off while locked, so
         // during a lock it only fires if we have lost the foreground. See handleHotKey.
-        hotKey = GlobalHotKey(onPressed: { [weak self] in
+        let hotKey = GlobalHotKey(onPressed: { [weak self] in
             guard let self else { return }
             Task { @MainActor in self.handleHotKey() }
         })
+        _ = hotKey.register(store.lockShortcut) // logs a failure
+        self.hotKey = hotKey
 
         store.onOpacityChange = { [weak self] opacity in
             guard let self else { return }
@@ -84,7 +92,7 @@ final class AppController {
         // user actually tries to lock (see lock()).
     }
 
-    /// Entry point for locking ("Şimdi Kilitle" and ⌃⌥⌘L). The event tap needs
+    /// Entry point for locking ("Şimdi Kilitle" and the shortcut). The event tap needs
     /// Accessibility; if it isn't granted yet, walk the user through it and lock
     /// automatically once granted. If already granted, lock immediately.
     func lock() {
@@ -317,7 +325,7 @@ final class AppController {
     }
 
     /// Close the auth panel and return to a clean locked state. Invoked by the panel's
-    /// cancel button and Escape, ⌃⌥⌘L during auth, the auth watchdog and going to sleep.
+    /// cancel button and Escape, the lock shortcut during auth, the auth watchdog and going to sleep.
     private func panicRelock() {
         focusGuard.stop()
         authEpoch &+= 1             // supersede the in-flight attempt's result

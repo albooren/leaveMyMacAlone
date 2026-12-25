@@ -1,17 +1,19 @@
-import Carbon.HIToolbox  // RegisterEventHotKey, InstallEventHandler, kVK_ANSI_L, controlKey...
+import Carbon.HIToolbox  // RegisterEventHotKey, InstallEventHandler
 import AppKit
+import LeaveMyMacAloneCore
 
-/// System-wide hot key (⌃⌥⌘L) via Carbon. No Accessibility/TCC permission
+/// The system-wide lock shortcut via Carbon. No Accessibility/TCC permission
 /// required (registers with the WindowServer rather than tapping events).
 final class GlobalHotKey {
     private var hotKeyRef: EventHotKeyRef?
     private var handlerRef: EventHandlerRef?
     private let onPressed: @Sendable () -> Void
+    private let hotKeyID = EventHotKeyID(signature: OSType(0x4C4D4D41) /* 'LMMA' */, id: 1)
+
+    var isRegistered: Bool { hotKeyRef != nil }
 
     init(onPressed: @escaping @Sendable () -> Void) {
         self.onPressed = onPressed
-
-        let hotKeyID = EventHotKeyID(signature: OSType(0x4C4D4D41) /* 'LMMA' */, id: 1)
 
         var eventType = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),
                                       eventKind: UInt32(kEventHotKeyPressed))
@@ -44,22 +46,33 @@ final class GlobalHotKey {
             &eventType,
             selfPtr,
             &handlerRef)
+    }
 
-        let modifiers = UInt32(controlKey | optionKey | cmdKey)
+    /// Replaces whatever was registered. Returns false if macOS refuses; nothing is
+    /// registered then.
+    func register(_ shortcut: LockShortcut) -> Bool {
+        unregister()
         let err = RegisterEventHotKey(
-            UInt32(kVK_ANSI_L), // 0x25
-            modifiers,
+            UInt32(shortcut.keyCode),
+            shortcut.modifiers.carbon,
             hotKeyID,
             GetApplicationEventTarget(),
             0, // kEventHotKeyNoOptions
             &hotKeyRef)
         if err != noErr {
+            hotKeyRef = nil
             NSLog("GlobalHotKey: RegisterEventHotKey failed: \(err)")
         }
+        return err == noErr
+    }
+
+    func unregister() {
+        if let hotKeyRef { UnregisterEventHotKey(hotKeyRef) }
+        hotKeyRef = nil
     }
 
     deinit {
-        if let hotKeyRef { UnregisterEventHotKey(hotKeyRef) }
+        unregister()
         if let handlerRef { RemoveEventHandler(handlerRef) }
     }
 }
