@@ -11,7 +11,7 @@ final class PanelLocalizationTests: XCTestCase {
         let files = ["SettingsView", "PanelPreview", "PanelPages", "PanelIconPage", "PanelShortcutPage", "PanelComponents"]
         // A literal starting with a letter, passed as text or a label or returned as one.
         let pattern = try NSRegularExpression(
-            pattern: #"(?:Text\(|GroupLabel\(|title: |label: |subtitle: |placeholder: |return |\.help\(|accessibilityLabel\(|TextField\(|Toggle\(|Picker\(|Button\(|NSLocalizedString\()"([^"\\]*\p{L}[^"\\]*)""#)
+            pattern: #"(?:Text\(|GroupLabel\(|title: |label: |subtitle: |info: |placeholder: |return |\.help\(|accessibilityLabel\(|TextField\(|Toggle\(|Picker\(|Button\(|NSLocalizedString\()"([^"\\]*\p{L}[^"\\]*)""#)
         var found = 0
         for file in files {
             let text = try String(contentsOf: sources.appendingPathComponent("\(file).swift"), encoding: .utf8)

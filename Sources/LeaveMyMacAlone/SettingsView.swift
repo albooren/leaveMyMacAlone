@@ -268,13 +268,16 @@ struct HomePage: View {
             GroupLabel("Kilitliyken ne olsun?").padding(.top, 6)
             RowGroup {
                 ToggleRow(systemImage: "pause.fill", title: "Müzik ve video dursun",
-                          hint: "Kilitlenince durur", isOn: pauseMedia)
+                          info: "Kilitlediğinde çalan müzik ve video durur. Kilidi açınca kendiliğinden başlamaz. Kapatırsan çalmaya devam eder.",
+                          isOn: pauseMedia)
                 Divider()
                 ToggleRow(systemImage: "cup.and.saucer.fill", title: "Mac uyanık kalsın",
-                          hint: "İndirmeler kilitliyken sürer", isOn: $store.preventSleepWhileLocked)
+                          info: "Mac kilitliyken uykuya geçmez, indirme ve dışa aktarma gibi işler sürer. Dizüstünün kapağını kapatırsan yine uyur.",
+                          isOn: $store.preventSleepWhileLocked)
                 Divider()
                 ToggleRow(systemImage: "camera.fill", title: "Kurcalayanın fotoğrafını çek",
-                          hint: "Yalnızca bu Mac'te saklanır", isOn: $store.captureIntruderPhoto) {
+                          info: "Biri kilitliyken birkaç kez tıklar veya yanlış parola girerse kamera fotoğrafını çeker. Kamera ışığı yanar. Fotoğraflar yalnızca bu Mac'te, Resimler klasöründe saklanır.",
+                          isOn: $store.captureIntruderPhoto) {
                     if store.captureIntruderPhoto {
                         Button(action: onOpenIntruderPhotos) {
                             Image(systemName: "folder").foregroundStyle(Color.accentColor)

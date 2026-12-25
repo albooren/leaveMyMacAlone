@@ -87,17 +87,18 @@ private struct RowButtonStyle: ButtonStyle {
     }
 }
 
-/// Icon · title · switch, with an optional link between them.
+/// Icon · title · info button · switch, with an optional button before the switch.
 struct ToggleRow<Extra: View>: View {
     let systemImage: String
     let title: LocalizedStringKey
-    let hint: LocalizedStringKey
+    let info: LocalizedStringKey
     @Binding var isOn: Bool
     @ViewBuilder let extra: () -> Extra
 
     var body: some View {
         HStack(spacing: 8) {
             RowTitle(systemImage: systemImage, title: title)
+            InfoButton(text: info)
             Spacer(minLength: 8)
             extra()
             Toggle(title, isOn: $isOn)
@@ -107,13 +108,37 @@ struct ToggleRow<Extra: View>: View {
         }
         .padding(.horizontal, RowMetrics.inset)
         .frame(height: RowMetrics.height)
-        .help(hint)
+    }
+}
+
+/// "ⓘ": explains a setting in a small bubble when pressed.
+private struct InfoButton: View {
+    let text: LocalizedStringKey
+    @State private var showing = false
+
+    var body: some View {
+        Button { showing.toggle() } label: {
+            Image(systemName: "info.circle")
+                .font(.system(size: 13))
+                .foregroundStyle(showing ? Color.accentColor : .secondary)
+                .frame(width: 22, height: 26)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Bu ne işe yarar?")
+        .popover(isPresented: $showing, arrowEdge: .top) {
+            Text(text)
+                .font(.system(size: 12))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: 240, alignment: .leading)
+                .padding(12)
+        }
     }
 }
 
 extension ToggleRow where Extra == EmptyView {
-    init(systemImage: String, title: LocalizedStringKey, hint: LocalizedStringKey, isOn: Binding<Bool>) {
-        self.init(systemImage: systemImage, title: title, hint: hint, isOn: isOn) { EmptyView() }
+    init(systemImage: String, title: LocalizedStringKey, info: LocalizedStringKey, isOn: Binding<Bool>) {
+        self.init(systemImage: systemImage, title: title, info: info, isOn: isOn) { EmptyView() }
     }
 }
 

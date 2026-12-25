@@ -129,3 +129,7 @@
 "Bu tuşlarla @ gibi karakterler yazılıyor. ⌃ ile dene." = "These keys type characters such as @. Try ⌃ instead.";
 "Bunu macOS kullanıyor. Başka bir kısayol dene." = "macOS uses this one. Try another shortcut.";
 "Bu kısayol ayarlanamadı, eskisi geçerli. Başka bir kısayol dene." = "This shortcut couldn’t be set, so the old one still works. Try another.";
+"Bu ne işe yarar?" = "What does this do?";
+"Kilitlediğinde çalan müzik ve video durur. Kilidi açınca kendiliğinden başlamaz. Kapatırsan çalmaya devam eder." = "Music and video stop when you lock. They don’t start again by themselves when you unlock. Turn this off to keep them playing.";
+"Mac kilitliyken uykuya geçmez, indirme ve dışa aktarma gibi işler sürer. Dizüstünün kapağını kapatırsan yine uyur." = "The Mac doesn’t go to sleep while locked, so downloads and exports keep running. Closing a laptop’s lid still puts it to sleep.";
+"Biri kilitliyken birkaç kez tıklar veya yanlış parola girerse kamera fotoğrafını çeker. Kamera ışığı yanar. Fotoğraflar yalnızca bu Mac'te, Resimler klasöründe saklanır." = "If someone clicks a few times or enters wrong passwords while locked, the camera takes their photo. The camera light turns on. Photos stay on this Mac, in the Pictures folder.";
