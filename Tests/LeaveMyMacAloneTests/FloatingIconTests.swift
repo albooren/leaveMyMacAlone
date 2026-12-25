@@ -144,9 +144,9 @@ final class FloatingIconSizeTests: XCTestCase {
     }
 
     func testSizesAreLargeEnoughToNotice() {
-        XCTAssertEqual(FloatingIconSize.small.lockScreenPoints, 104)
-        XCTAssertEqual(FloatingIconSize.medium.lockScreenPoints, 144)
-        XCTAssertEqual(FloatingIconSize.large.lockScreenPoints, 200)
+        XCTAssertEqual(FloatingIconSize.small.lockScreenPoints, 144)
+        XCTAssertEqual(FloatingIconSize.medium.lockScreenPoints, 200)
+        XCTAssertEqual(FloatingIconSize.large.lockScreenPoints, 280)
     }
 
     func testPreviewIsAScaledDownLockScreen() {
