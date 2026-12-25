@@ -227,13 +227,7 @@ private struct DistanceCard: View {
             HStack {
                 Text("Ne kadar uzaklaşınca?").font(.system(size: 13, weight: .semibold))
                 Spacer()
-                if proximity.calibration.isRunning {
-                    ChipButton(title: "Vazgeç", systemImage: nil, selected: false) { proximity.cancelCalibration() }
-                } else {
-                    ChipButton(title: "Yürüyerek ayarla", systemImage: "figure.walk", selected: true) {
-                        proximity.startCalibration()
-                    }
-                }
+                headerButtons
             }
             if proximity.calibration.isRunning {
                 HStack(spacing: 12) {
@@ -244,7 +238,7 @@ private struct DistanceCard: View {
                 }
                 .frame(minHeight: 48)
             } else {
-                DistanceLine(threshold: threshold, signal: proximity.liveSignal, onDrag: { value in
+                DistanceLine(threshold: threshold, suggestion: suggestion, signal: proximity.liveSignal, onDrag: { value in
                     if dragged == nil { proximity.setAdjusting(true) }
                     dragged = value
                 }, onDrop: { value in
@@ -254,9 +248,39 @@ private struct DistanceCard: View {
                 HStack(spacing: 6) {
                     Circle().fill(noteColor).frame(width: 7, height: 7)
                     Text(note).font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
+                    if proximity.deskCalibration == .idle {
+                        Spacer(minLength: 4)
+                        Button("Yürüyerek ayarla") { proximity.startCalibration() }
+                            .buttonStyle(.link)
+                            .font(.caption)
+                            .fixedSize()
+                    }
                 }
             }
         }
+    }
+
+    @ViewBuilder private var headerButtons: some View {
+        if proximity.calibration.isRunning {
+            ChipButton(title: "Vazgeç", systemImage: nil, selected: false) { proximity.cancelCalibration() }
+        } else {
+            switch proximity.deskCalibration {
+            case .idle:
+                ChipButton(title: "Kalibre et", systemImage: "scope", selected: true) {
+                    proximity.startDeskCalibration()
+                }
+            case .measuring:
+                ChipButton(title: "Vazgeç", systemImage: nil, selected: false) { proximity.cancelDeskCalibration() }
+            case .suggestion:
+                ChipButton(title: "Vazgeç", systemImage: nil, selected: false) { proximity.cancelDeskCalibration() }
+                ChipButton(title: "Uygula", systemImage: nil, selected: true) { proximity.applySuggestion() }
+            }
+        }
+    }
+
+    private var suggestion: Int? {
+        if case .suggestion(let value) = proximity.deskCalibration { return value }
+        return nil
     }
 
     private var calibrationText: LocalizedStringKey {
@@ -274,6 +298,7 @@ private struct DistanceCard: View {
     }
 
     private var noteColor: Color {
+        if proximity.deskCalibration != .idle { return .accentColor }
         switch proximity.calibration {
         case .finished(.success): return .green
         case .finished: return .orange
@@ -282,6 +307,13 @@ private struct DistanceCard: View {
     }
 
     private var note: LocalizedStringKey {
+        switch proximity.deskCalibration {
+        case .measuring(let minutes): return "Çalışmana devam et, yaklaşık \(minutes) dk kaldı."
+        case .suggestion(let value) where value == store.proximityThreshold:
+            return "Kilit zaten normal oturuşuna uygun yerde."
+        case .suggestion: return "Mavi halka, normal oturuşuna göre önerilen yer."
+        case .idle: break
+        }
         switch proximity.calibration {
         case .finished(.success): return "Ayarlandı. Artık oraya gidince kilitlenir."
         case .finished(.tooClose): return "Orası masadan ayırt edilemiyor. Biraz daha uzakta dene."
@@ -303,6 +335,8 @@ private struct DistanceCard: View {
 /// Green up to the lock, orange beyond it, with the owner's place marked above.
 private struct DistanceLine: View {
     let threshold: Int
+    /// Where calibration would put the lock.
+    let suggestion: Int?
     /// nil = the device isn't heard, so there is no place to show.
     let signal: Int?
     let onDrag: (Int) -> Void
@@ -325,6 +359,14 @@ private struct DistanceLine: View {
                     YouBubble()
                         .position(x: min(max(x(signal, width), 18), width - 18), y: Self.bubble / 2)
                         .animation(.easeInOut(duration: 1.5), value: signal)
+                }
+                if let suggestion {
+                    Circle()
+                        .strokeBorder(Color.accentColor, lineWidth: 3)
+                        .background(Circle().fill(.white.opacity(0.35)))
+                        .frame(width: Self.knob, height: Self.knob)
+                        .position(x: x(suggestion, width), y: Self.bubble + Self.knob / 2)
+                        .accessibilityHidden(true)
                 }
                 knob(width: width)
                     .position(x: lock, y: Self.bubble + Self.knob / 2)

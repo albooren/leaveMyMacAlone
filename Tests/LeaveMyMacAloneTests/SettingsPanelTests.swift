@@ -78,6 +78,47 @@ final class SettingsPanelTests: XCTestCase {
         XCTAssertLessThanOrEqual(page.fittingSize.height, SettingsView.contentHeight - backButton)
     }
 
+    /// Calibration adds buttons and longer sentences to the same card.
+    func testProximityPageFitsDuringCalibration() {
+        let store = fullStore()
+        store.proximityEnabled = true
+        store.proximityDeviceID = UUID()
+        store.proximityDeviceName = "Telefon"
+        store.proximityThreshold = -51
+        store.proximityLockDelay = 0
+        let sensor = FakeSensor()
+        var now = 1000.0
+        let controller = ProximityController(
+            store: store, makeSensor: { sensor }, now: { now }, idleSeconds: { 0 }, ticksItself: false)
+        controller.start()
+        func work(_ seconds: Int) {
+            for _ in 0..<(seconds / 2) {
+                now += 2
+                sensor.onSample?(-53 + Int(now / 2) % 4, .connection)
+                controller.tick()
+            }
+        }
+        func assertFits(_ name: String) {
+            let page = NSHostingView(rootView: ProximityPage(
+                store: store, proximity: controller, onSetEnabled: { _ in })
+                .frame(width: SettingsView.pageWidth))
+            let backButton: CGFloat = 32
+            XCTAssertLessThanOrEqual(page.fittingSize.height, SettingsView.contentHeight - backButton, name)
+        }
+        work(20)
+        assertFits("idle")
+        controller.startDeskCalibration()
+        work(20)
+        assertFits("measuring")
+        work(620)
+        guard case .suggestion = controller.deskCalibration else {
+            return XCTFail("\(controller.deskCalibration)")
+        }
+        assertFits("suggestion")
+        controller.applySuggestion()
+        assertFits("applied")
+    }
+
     func testLeftColumnFits() {
         let column = NSHostingView(rootView: PanelSidebar(
             store: fullStore(), onLockNow: {}, onQuit: {}, onSliderEditing: { _ in }, onOpenUpdates: {}))

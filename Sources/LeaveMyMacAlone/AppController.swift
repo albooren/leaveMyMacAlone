@@ -92,6 +92,10 @@ final class AppController {
 
         let proximity = makeProximityController(store: store)
         proximity.onShouldLock = { [weak self] in self?.autoLock() }
+        proximity.isMacLocked = { [weak self] in
+            guard let self else { return false }
+            return self.machine.state != .unlocked || !self.sessionActive
+        }
         self.proximity = proximity
 
         let menu = MenuBarController(store: store, updates: updates, recorder: recorder, proximity: proximity)

@@ -29,6 +29,11 @@ enum CalibrationPhase: Equatable {
     }
 }
 
+/// The measurement that runs while the owner works, ending in a suggestion.
+enum DeskCalibrationPhase: Equatable {
+    case idle, measuring(minutesLeft: Int), suggestion(Int)
+}
+
 /// Ties the sensor, the decision and the settings together, and asks for a lock.
 @MainActor
 final class ProximityController: ObservableObject {
@@ -43,9 +48,11 @@ final class ProximityController: ObservableObject {
     @Published private(set) var devices: [ProximityDevice] = []
     @Published private(set) var calibration: CalibrationPhase = .idle
     @Published private(set) var calibrationSecondsLeft = 0
+    @Published private(set) var deskCalibration: DeskCalibrationPhase = .idle
     @Published var showsUnnamed = false
 
     var onShouldLock: () -> Void = {}
+    var isMacLocked: () -> Bool = { false }
 
     private let store: AppSettingsStore
     private let makeSensor: () -> any ProximitySensing
@@ -58,6 +65,7 @@ final class ProximityController: ObservableObject {
     private var problem: ProximityStatus?
     private var lastSeen = 0.0
     private var deskAverage: Double?
+    private var deskMeasurement: DeskCalibration?
     private var adjusting = false
     private var picking = false
     private var deviceList = DeviceList()
@@ -107,6 +115,7 @@ final class ProximityController: ObservableObject {
 
     func select(_ device: ProximityDevice) {
         cancelCalibration()
+        cancelDeskCalibration()
         store.proximityDeviceID = device.id
         store.proximityDeviceName = device.name
         lastSeen = now()
@@ -148,6 +157,47 @@ final class ProximityController: ObservableObject {
         guard calibration != .idle else { return }
         calibration = .idle
         rearm()
+    }
+
+    // MARK: Learning the usual place
+
+    /// Measures while the owner works; the current settings stay in force meanwhile.
+    func startDeskCalibration() {
+        guard sensor != nil, store.proximityDeviceID != nil else { return }
+        cancelCalibration()
+        let measurement = DeskCalibration()
+        deskMeasurement = measurement
+        deskCalibration = .measuring(minutesLeft: measurement.minutesLeft)
+    }
+
+    func cancelDeskCalibration() {
+        deskMeasurement = nil
+        if deskCalibration != .idle { deskCalibration = .idle }
+    }
+
+    func applySuggestion() {
+        guard case .suggestion(let threshold) = deskCalibration else { return }
+        cancelDeskCalibration()
+        commitThreshold(threshold)
+    }
+
+    private func measureDesk(_ rssi: Int) {
+        guard var measurement = deskMeasurement else { return }
+        if isMacLocked() {
+            measurement.interrupt()
+        } else {
+            measurement.add(rssi, now: now(), idleSeconds: idleSeconds())
+        }
+        deskMeasurement = measurement
+        let phase: DeskCalibrationPhase
+        if let suggestion = measurement.suggestion {
+            ProximityLog.write("suggest \(suggestion)")
+            deskMeasurement = nil
+            phase = .suggestion(suggestion)
+        } else {
+            phase = .measuring(minutesLeft: measurement.minutesLeft)
+        }
+        if phase != deskCalibration { deskCalibration = phase }
     }
 
     private func enter(_ phase: CalibrationPhase) {
@@ -257,6 +307,7 @@ final class ProximityController: ObservableObject {
         sensor?.shutdown()
         sensor = nil
         calibration = .idle
+        cancelDeskCalibration()
         adjusting = false
         devices = []
         liveSignal = nil
@@ -281,6 +332,7 @@ final class ProximityController: ObservableObject {
     private func handleSample(_ rssi: Int, source: SignalSource) {
         guard sensor != nil, rssi < 0 else { return }
         lastSeen = now()
+        measureDesk(rssi)
         if calibration == .desk { deskReadings.append(rssi) }
         if calibration == .spot { spotReadings.append(rssi) }
         policy.sample(rssi, source: source, now: lastSeen)

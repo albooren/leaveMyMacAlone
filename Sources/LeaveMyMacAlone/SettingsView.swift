@@ -290,7 +290,11 @@ struct HomePage: View {
                         if store.proximityEnabled {
                             Circle().fill(proximity.status.color).frame(width: 7, height: 7)
                         }
-                        Text(proximity.status.text)
+                        if case .suggestion = proximity.deskCalibration {
+                            Text("Öneri hazır").foregroundStyle(Color.accentColor)
+                        } else {
+                            Text(proximity.status.text)
+                        }
                     }
                 }
             }

@@ -181,3 +181,9 @@
 "Cihazdan sinyal bekleniyor." = "Waiting for a signal from the device.";
 "Cihaz görünmüyor. Yakında ve açık olmalı." = "Device not visible. It should be nearby and turned on.";
 "Orası masadan ayırt edilemiyor. Biraz daha uzakta dene." = "That spot looks the same as your desk. Try a little farther away.";
+"Kalibre et" = "Calibrate";
+"Uygula" = "Apply";
+"Öneri hazır" = "Suggestion ready";
+"Çalışmana devam et, yaklaşık %lld dk kaldı." = "Keep working, about %lld min left.";
+"Kilit zaten normal oturuşuna uygun yerde." = "The lock is already right for how you usually sit.";
+"Mavi halka, normal oturuşuna göre önerilen yer." = "The blue ring is the suggested place, based on how you usually sit.";

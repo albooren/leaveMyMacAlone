@@ -3,7 +3,7 @@ import XCTest
 @testable import LeaveMyMacAloneCore
 
 @MainActor
-private final class FakeSensor: ProximitySensing {
+final class FakeSensor: ProximitySensing {
     var onAvailability: ((BluetoothAvailability) -> Void)?
     var onSample: ((Int, SignalSource) -> Void)?
     var onDevice: ((ProximityDevice) -> Void)?
@@ -122,6 +122,60 @@ final class ProximityControllerTests: XCTestCase {
         XCTAssertEqual(c.liveSignal, -60)
         c.setEnabled(false)
         XCTAssertNil(c.liveSignal)
+    }
+
+    private func work(_ c: ProximityController, _ seconds: Int, signal: Int) {
+        for i in 0..<seconds {
+            now += 1
+            idle = Double(i % 10)
+            if i % 2 == 0 { sensors.last?.onSample?(signal, .connection) }
+            c.tick()
+        }
+    }
+
+    func testDeskCalibrationSuggestsAndAppliesOnlyWhenAccepted() {
+        let c = makeController()
+        c.startDeskCalibration()
+        XCTAssertEqual(c.deskCalibration, .measuring(minutesLeft: 10))
+        work(c, 320, signal: -53)
+        guard case .measuring(let left) = c.deskCalibration else { return XCTFail("\(c.deskCalibration)") }
+        XCTAssertLessThanOrEqual(left, 5)
+        work(c, 320, signal: -53)
+        XCTAssertEqual(c.deskCalibration, .suggestion(-55))
+        XCTAssertEqual(store.proximityThreshold, -75)
+        c.applySuggestion()
+        XCTAssertEqual(store.proximityThreshold, -55)
+        XCTAssertEqual(c.deskCalibration, .idle)
+    }
+
+    /// Someone poking at the lock screen is not the owner at the desk.
+    func testDeskCalibrationPausesWhileLocked() {
+        let c = makeController()
+        c.isMacLocked = { true }
+        c.startDeskCalibration()
+        work(c, 700, signal: -53)
+        XCTAssertEqual(c.deskCalibration, .measuring(minutesLeft: 10))
+    }
+
+    func testDeskCalibrationEndsWithItsDevice() {
+        let c = makeController()
+        c.startDeskCalibration()
+        c.select(ProximityDevice(id: UUID(), name: "Saat", rssi: -40))
+        XCTAssertEqual(c.deskCalibration, .idle)
+        c.startDeskCalibration()
+        c.setEnabled(false)
+        XCTAssertEqual(c.deskCalibration, .idle)
+        c.startDeskCalibration()
+        XCTAssertEqual(c.deskCalibration, .idle)
+    }
+
+    /// The protection the owner already has stays on while it measures.
+    func testStillLocksDuringDeskCalibration() {
+        let c = makeController()
+        c.startDeskCalibration()
+        run(c, 12, signal: -60)
+        run(c, 40, signal: -90)
+        XCTAssertEqual(locks, 1)
     }
 
     func testNoLockWhileDraggingTheSlider() {
