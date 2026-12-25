@@ -41,7 +41,7 @@ if [ ${#SCENARIOS[@]} -eq 0 ]; then
                no-context-menu launcher-during-auth focus-reclaim-spares-controls launcher-without-accessibility
                reclaim-foreground wrong-password cancel-and-keyboard-route every-display-covered sigterm-rescue)
     # The fixed test password and timing hooks only exist in debug builds.
-    [ "$RELEASE" = "1" ] || SCENARIOS+=(unlock-and-quit slow-check-near-timeout directory-unavailable)
+    [ "$RELEASE" = "1" ] || SCENARIOS+=(custom-shortcut unlock-and-quit slow-check-near-timeout directory-unavailable)
 fi
 
 LOG="$WORK/results.log"

@@ -8,9 +8,8 @@ import LeaveMyMacAloneCore
 // and buttons unresponsive. Allow it (the panel is non-activating, so this does
 // not steal activation from the user's current app).
 //
-// The SwiftUI content grows and shrinks (custom-message field, return stepper,
-// image row), and the hosting view resizes the window to fit. Pin the top edge
-// so it always hangs from the menu bar instead of growing up into it.
+// The hosting view may resize the window. Pin the top edge so it always hangs from
+// the menu bar instead of growing up into it.
 final class KeyablePanel: NSPanel {
     override var canBecomeKey: Bool { true }
 
@@ -100,12 +99,14 @@ final class MenuBarController {
         if panel == nil { openPanel() } else { closePanel() }
     }
 
-    private func openPanel() {
+    private func openPanel(page: PanelPage = .home) {
         guard let button = statusItem.button, let buttonWindow = button.window else { return }
 
         let root = SettingsView(
             store: store,
             updates: updates,
+            recorder: recorder,
+            initialPage: page,
             onLockNow: { [weak self] in self?.closePanel(); self?.onLockNow() },
             onQuit: { [weak self] in self?.closePanel(); self?.onQuit() },
             onSliderEditing: { [weak self] editing in
@@ -118,8 +119,7 @@ final class MenuBarController {
                 self?.closePanel()
                 self?.updates.checkForUpdates()
             },
-            onChooseImage: { [weak self] in self?.chooseFloatingImage() },
-            maxHeight: maxPanelHeight(for: buttonWindow.screen)
+            onChooseImage: { [weak self] in self?.chooseFloatingImage() }
         )
         let hosting = FirstMouseHostingView(rootView: root)
         hosting.layoutSubtreeIfNeeded()
@@ -162,12 +162,6 @@ final class MenuBarController {
         // safety net if the panel closes mid-drag.
     }
 
-    /// Room below the menu bar, minus a small margin.
-    private func maxPanelHeight(for screen: NSScreen?) -> CGFloat {
-        let visible = (screen ?? NSScreen.main ?? NSScreen.screens.first)?.visibleFrame ?? .zero
-        return max(300, visible.height - 12)
-    }
-
     /// The open panel can't sit above our popUpMenu-level panel, so close the
     /// panel, run the picker, then reopen it to show the result.
     private func chooseFloatingImage() {
@@ -176,7 +170,7 @@ final class MenuBarController {
             store.floatingImageName = name
             store.floatingKind = .image
         }
-        openPanel()
+        openPanel(page: .icon)
     }
 
     private func installDismissMonitors() {
@@ -195,11 +189,20 @@ final class MenuBarController {
                 self.closePanel()
             }
         }
-        // Escape closes the panel.
+        // Keys go to the shortcut recorder while it is recording; otherwise Escape
+        // closes the panel.
         localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
-            guard event.keyCode == 53 else { return event }   // Escape
-            MainActor.assumeIsolated { self?.closePanel() }
-            return nil
+            let keyCode = event.keyCode
+            let modifiers = LockShortcut.Modifiers(event.modifierFlags)
+            let isRepeat = event.isARepeat
+            let consumed = MainActor.assumeIsolated { () -> Bool in
+                guard let self else { return false }
+                if self.recorder.handle(keyCode: keyCode, modifiers: modifiers, isRepeat: isRepeat) { return true }
+                guard keyCode == 53 else { return false }   // Escape
+                self.closePanel()
+                return true
+            }
+            return consumed ? nil : event
         }
     }
 
@@ -209,6 +212,7 @@ final class MenuBarController {
     }
 
     private func closePanel() {
+        recorder.stop()          // a closed panel must leave the shortcut working
         preview.stop()           // revert the screen to normal
         if let monitor = globalClickMonitor { NSEvent.removeMonitor(monitor); globalClickMonitor = nil }
         if let monitor = localKeyMonitor { NSEvent.removeMonitor(monitor); localKeyMonitor = nil }

@@ -4,7 +4,8 @@ import XCTest
 
 @MainActor
 final class ShortcutRecorderTests: XCTestCase {
-    private var saved: Any?
+    private var suite = ""
+    private var defaults = UserDefaults.standard
     private var active: LockShortcut?          // what the system hot key is set to; nil = suspended
     private var refused: Set<LockShortcut> = []
     private var reserved: Set<LockShortcut> = []
@@ -12,19 +13,19 @@ final class ShortcutRecorderTests: XCTestCase {
     private let controlQ = LockShortcut(keyCode: 12, modifiers: .control)
 
     override func setUp() async throws {
-        saved = UserDefaults.standard.object(forKey: AppSettingsStore.lockShortcutKey)
-        UserDefaults.standard.removeObject(forKey: AppSettingsStore.lockShortcutKey)
+        suite = "LMMATests-\(UUID().uuidString)"
+        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         active = .standard
         refused = []
         reserved = []
     }
 
     override func tearDown() async throws {
-        UserDefaults.standard.set(saved, forKey: AppSettingsStore.lockShortcutKey)
+        defaults.removePersistentDomain(forName: suite)
     }
 
     private func make() -> (ShortcutRecorder, AppSettingsStore) {
-        let store = AppSettingsStore()
+        let store = AppSettingsStore(defaults: defaults)
         let recorder = ShortcutRecorder(
             store: store,
             systemShortcuts: { self.reserved },
@@ -37,16 +38,16 @@ final class ShortcutRecorderTests: XCTestCase {
         return (recorder, store)
     }
 
-    func testStoreDefaultsToControlEscapeAndPersists() {
-        let store = AppSettingsStore()
+    func testStoreUsesTheStandardShortcutUntilChanged() {
+        let store = AppSettingsStore(defaults: defaults)
         XCTAssertEqual(store.lockShortcut, .standard)
         store.lockShortcut = controlQ
-        XCTAssertEqual(AppSettingsStore().lockShortcut, controlQ)
+        XCTAssertEqual(AppSettingsStore(defaults: defaults).lockShortcut, controlQ)
     }
 
     func testCorruptStoredShortcutFallsBackToTheDefault() {
-        UserDefaults.standard.set("8:0", forKey: AppSettingsStore.lockShortcutKey)
-        XCTAssertEqual(AppSettingsStore().lockShortcut, .standard)
+        defaults.set("8:0", forKey: AppSettingsStore.lockShortcutKey)
+        XCTAssertEqual(AppSettingsStore(defaults: defaults).lockShortcut, .standard)
     }
 
     func testKeysPassThroughWhenNotRecording() {
@@ -144,7 +145,7 @@ final class ShortcutRecorderTests: XCTestCase {
     }
 
     func testKeyNames() {
-        XCTAssertEqual(LockShortcut.standard.keyCaps, ["⌃", "Esc"])
+        XCTAssertEqual(LockShortcut(keyCode: 53, modifiers: .control).keyCaps, ["⌃", "Esc"])
         XCTAssertEqual(LockShortcut(keyCode: 48, modifiers: .option).keyCaps, ["⌥", "Tab"])
         XCTAssertEqual(LockShortcut(keyCode: 96, modifiers: []).keyCaps, ["F5"])
         XCTAssertFalse(controlQ.keyCaps[1].isEmpty)

@@ -1,0 +1,68 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import LeaveMyMacAlone
+@testable import LeaveMyMacAloneCore
+
+@MainActor
+final class SettingsPanelTests: XCTestCase {
+    private var suite = ""
+    private var defaults = UserDefaults.standard
+
+    override func setUp() async throws {
+        suite = "LMMATests-\(UUID().uuidString)"
+        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    }
+
+    override func tearDown() async throws {
+        defaults.removePersistentDomain(forName: suite)
+    }
+
+    /// Everything on, with the longest texts a user can produce.
+    private func fullStore() -> AppSettingsStore {
+        let store = AppSettingsStore(defaults: defaults)
+        store.awayPreset = .custom
+        store.awayCustomText = String(repeating: "Uzun mesaj ", count: 7)
+        store.awayReturnEnabled = true
+        store.awayReturnMinutes = 90
+        store.captureIntruderPhoto = true
+        store.floatingKind = .emoji
+        store.lockShortcut = LockShortcut(keyCode: 105, modifiers: [.control, .option, .shift, .command])
+        return store
+    }
+
+    private func panel(_ store: AppSettingsStore, page: PanelPage) -> NSHostingView<SettingsView> {
+        let recorder = ShortcutRecorder(store: store, systemShortcuts: { [] }, suspend: {}, activate: { _ in true })
+        let view = NSHostingView(rootView: SettingsView(
+            store: store, updates: UpdateController(isLocked: { false }, startUpdater: false),
+            recorder: recorder, initialPage: page,
+            onLockNow: {}, onQuit: {}, onSliderEditing: { _ in }, onCaptureIntruderEnabled: {},
+            onOpenIntruderPhotos: {}, onCheckForUpdates: {}, onChooseImage: {}))
+        view.frame = NSRect(origin: .zero, size: view.fittingSize)
+        view.layoutSubtreeIfNeeded()
+        return view
+    }
+
+    func testPanelIsWideAndTheSameSizeOnEveryPage() {
+        let store = fullStore()
+        for page in PanelPage.allCases {
+            XCTAssertEqual(panel(store, page: page).fittingSize, NSSize(width: 680, height: 392), "\(page)")
+        }
+    }
+
+    /// The point of the main page is seeing every setting at once, without scrolling.
+    func testMainPageFitsWithoutScrolling() {
+        let store = fullStore()
+        let page = NSHostingView(rootView: HomePage(
+            store: store, onOpen: { _ in }, onCaptureIntruderEnabled: {}, onOpenIntruderPhotos: {})
+            .frame(width: SettingsView.pageWidth))
+        XCTAssertLessThanOrEqual(page.fittingSize.height, SettingsView.contentHeight)
+    }
+
+    func testLeftColumnFits() {
+        let column = NSHostingView(rootView: PanelSidebar(
+            store: fullStore(), onLockNow: {}, onQuit: {}, onSliderEditing: { _ in }, onOpenUpdates: {}))
+        XCTAssertLessThanOrEqual(column.fittingSize.width, SettingsView.sidebarWidth)
+        XCTAssertLessThanOrEqual(column.fittingSize.height, SettingsView.contentHeight)
+    }
+}

@@ -9,12 +9,13 @@ final class LockShortcutTests: XCTestCase {
         LockShortcut(keyCode: key, modifiers: mods).rejection(systemShortcuts: system)
     }
 
-    func testDefaultIsControlEscape() {
-        XCTAssertEqual(LockShortcut.standard, LockShortcut(keyCode: esc, modifiers: .control))
+    func testDefaultIsControlOptionCommandL() {
+        XCTAssertEqual(LockShortcut.standard, LockShortcut(keyCode: 37, modifiers: [.control, .option, .command]))
+        XCTAssertNil(LockShortcut.standard.rejection(systemShortcuts: []))
     }
 
     func testEverySuggestionIsAcceptedAndUsesOneModifier() {
-        XCTAssertEqual(LockShortcut.suggestions.first, .standard)
+        XCTAssertEqual(LockShortcut.suggestions.first, LockShortcut(keyCode: esc, modifiers: .control))
         for s in LockShortcut.suggestions {
             XCTAssertNil(s.rejection(systemShortcuts: []))
             XCTAssertEqual(s.modifiers.symbols.count, 1)

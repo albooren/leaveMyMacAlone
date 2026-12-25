@@ -29,6 +29,7 @@ public struct LockShortcut: Hashable, Sendable {
     private static let tab: UInt16 = 48
     private static let escape: UInt16 = 53
     private static let q: UInt16 = 12
+    private static let l: UInt16 = 37
     private static let maxKeyCode: UInt16 = 127
     /// F1–F20.
     private static let functionKeys: Set<UInt16> = [
@@ -40,11 +41,11 @@ public struct LockShortcut: Hashable, Sendable {
         LockShortcut(keyCode: escape, modifiers: [.option, .command])
     ]
 
-    /// ⌃Esc: two keys, both under the left hand.
-    public static let standard = LockShortcut(keyCode: escape, modifiers: .control)
+    /// ⌃⌥⌘L, the shortcut from before it could be changed.
+    public static let standard = LockShortcut(keyCode: l, modifiers: [.control, .option, .command])
     /// Two-key combinations for the left hand.
     public static let suggestions = [
-        standard,
+        LockShortcut(keyCode: escape, modifiers: .control),
         LockShortcut(keyCode: q, modifiers: .control),
         LockShortcut(keyCode: tab, modifiers: .option)
     ]

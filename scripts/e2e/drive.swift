@@ -5,7 +5,8 @@
 //  - a detached deadman SIGKILLs the test copy after `deadmanSeconds`, whatever
 //    happens to this process, so the screen always clears;
 //  - no key is ever posted unless `locked()` holds (copy alive, shield on screen, copy
-//    frontmost), so a keystroke can't land in another app.
+//    frontmost), so a keystroke can't land in another app. The exception is
+//    custom-shortcut, which has to press Ctrl+Opt+Cmd+L and Ctrl+Q on an unlocked Mac.
 //
 // Limits worth knowing:
 //  - synthetic Cmd+Opt+Esc does not open Force Quit even on an unlocked Mac, so that
@@ -172,6 +173,9 @@ if scenario == "slow-check-near-timeout" {
     testEnvironment["LMMA_TEST_AUTH_TIMEOUT"] = "3"
     testEnvironment["LMMA_TEST_VERIFY_DELAY"] = "3"
 }
+// Its own settings, so the owner's shortcut is never touched.
+let settingsSuite = scenario == "custom-shortcut" ? "lmma-e2e-\(UUID().uuidString)" : nil
+testEnvironment["LMMA_TEST_SETTINGS_SUITE"] = settingsSuite
 proc.environment = ProcessInfo.processInfo.environment.merging(testEnvironment) { $1 }
 try proc.run()
 let pid = proc.processIdentifier
@@ -189,6 +193,7 @@ func finish(_ code: Int32 = 0) -> Never {
     if alive() { kill(pid, SIGKILL) }
     deadman.terminate()
     spin(0.5)
+    if let settingsSuite { UserDefaults.standard.removePersistentDomain(forName: settingsSuite) }
     exit(code)
 }
 
@@ -203,7 +208,7 @@ func requireLocked(_ doing: String) {
     }
 }
 
-func lockThroughMenu() -> Bool {
+func openMenu() -> Bool {
     let app = axApp(pid)
     guard waitUntil(4, { attr(app, "AXExtrasMenuBar") != nil }),
           let bar = attr(app, "AXExtrasMenuBar"),
@@ -212,6 +217,63 @@ func lockThroughMenu() -> Bool {
         return false
     }
     AXUIElementPerformAction(item, "AXPress" as CFString)
+    return true
+}
+
+/// Press a button in the open menu panel, by its Turkish or English label.
+func pressInMenu(_ turkish: String, _ english: String) -> Bool {
+    let app = axApp(pid)
+    let match: (String) -> Bool = { $0.contains(turkish) || $0.contains(english) }
+    guard waitUntil(3, { findButton(in: app, match) != nil }), let button = findButton(in: app, match) else {
+        log("no \(english) button")
+        return false
+    }
+    AXUIElementPerformAction(button, "AXPress" as CFString)
+    spin(0.4)
+    return true
+}
+
+let defaultShortcut: (CGKeyCode, [(CGKeyCode, CGEventFlags)]) =
+    (0x25, [(0x3B, .maskControl), (0x3A, .maskAlternate), (0x37, .maskCommand)])
+let controlQ: (CGKeyCode, [(CGKeyCode, CGEventFlags)]) = (0x0C, [(0x3B, .maskControl)])
+
+/// A combination with real modifier events, pressed and released in order.
+func press(_ combination: (key: CGKeyCode, modifiers: [(CGKeyCode, CGEventFlags)])) {
+    var flags: CGEventFlags = []
+    for (code, flag) in combination.modifiers { flags.insert(flag); key(code, true, flags) }
+    key(combination.key, true, flags); key(combination.key, false, flags)
+    for (code, flag) in combination.modifiers.reversed() { flags.remove(flag); key(code, false, flags) }
+}
+
+/// Picks Ctrl+Q as the shortcut in the real panel, then locks with it.
+func lockWithCustomShortcut() {
+    func isLocked() -> Bool { !shieldBounds(pid).isEmpty }
+    func recording() -> Bool {
+        allText(of: axApp(pid)).contains { $0.contains("Yeni kısayola") || $0.contains("Press the new") }
+    }
+    func record(_ combination: (CGKeyCode, [(CGKeyCode, CGEventFlags)])) {
+        guard pressInMenu("Değiştir", "Change"), waitUntil(2, recording) else {
+            check(false, "the panel starts recording"); finish(1)
+        }
+        press(combination)
+        spin(0.6)
+    }
+    guard openMenu(), pressInMenu("Kısayol", "Shortcut") else { check(false, "the shortcut page opens"); finish(1) }
+    record(defaultShortcut)
+    check(!isLocked() && !recording(), "pressing the current shortcut while recording does not lock")
+    record(controlQ)
+    check(!isLocked() && !recording(), "a new shortcut is recorded")
+    tap(0x35) // Escape closes the panel
+    spin(0.5)
+    press(defaultShortcut)
+    check(!waitUntil(1.5, isLocked), "the old shortcut no longer locks")
+    press(controlQ)
+    check(waitUntil(4, isLocked), "the new shortcut locks")
+}
+
+func lockThroughMenu() -> Bool {
+    guard openMenu() else { return false }
+    let app = axApp(pid)
     let isLock: (String) -> Bool = { $0.contains("Şimdi Kilitle") || $0.contains("Lock Now") }
     guard waitUntil(3, { findButton(in: app, isLock) != nil }), let button = findButton(in: app, isLock) else {
         log("no lock button")
@@ -412,13 +474,21 @@ if scenario == "lock-with-other-app-in-front" {
     spin(0.9)
 }
 
-guard lockThroughMenu() else {
+if scenario == "custom-shortcut" {
+    spin(1.5)
+    lockWithCustomShortcut()
+}
+
+guard scenario == "custom-shortcut" || lockThroughMenu() else {
     check(false, "\(scenario): could not lock (does this terminal have Accessibility permission?)")
     finish(1)
 }
 spin(0.8)
 
 switch scenario {
+
+case "custom-shortcut":
+    check(everyDisplayCovered(pid) && kioskInForce(), "the lock is complete")
 
 case "quit-while-locked":
     // The quit Apple event: what pressing Q in the Cmd+Tab switcher sends.

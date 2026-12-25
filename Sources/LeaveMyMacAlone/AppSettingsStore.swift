@@ -34,7 +34,7 @@ final class AppSettingsStore: ObservableObject {
                 overlayOpacity = clamped
                 return
             }
-            UserDefaults.standard.set(clamped, forKey: Self.opacityKey)
+            defaults.set(clamped, forKey: Self.opacityKey)
             onOpacityChange?(clamped)
         }
     }
@@ -44,7 +44,7 @@ final class AppSettingsStore: ObservableObject {
     /// wake). Only consulted at lock time.
     @Published var preventSleepWhileLocked: Bool {
         didSet {
-            UserDefaults.standard.set(preventSleepWhileLocked, forKey: Self.preventSleepKey)
+            defaults.set(preventSleepWhileLocked, forKey: Self.preventSleepKey)
         }
     }
 
@@ -52,70 +52,74 @@ final class AppSettingsStore: ObservableObject {
     /// Default off (opt-in, privacy-sensitive). Read at lock time.
     @Published var captureIntruderPhoto: Bool {
         didSet {
-            UserDefaults.standard.set(captureIntruderPhoto, forKey: Self.captureIntruderPhotoKey)
+            defaults.set(captureIntruderPhoto, forKey: Self.captureIntruderPhotoKey)
         }
     }
 
     /// Lock-screen status message ("Toplantıdayım"). Read at lock time.
     @Published var awayPreset: AwayPreset {
         didSet {
-            UserDefaults.standard.set(awayPreset.rawValue, forKey: Self.awayPresetKey)
+            defaults.set(awayPreset.rawValue, forKey: Self.awayPresetKey)
         }
     }
 
     /// Free text for the `.custom` preset.
     @Published var awayCustomText: String {
         didSet {
-            UserDefaults.standard.set(awayCustomText, forKey: Self.awayCustomTextKey)
+            defaults.set(awayCustomText, forKey: Self.awayCustomTextKey)
         }
     }
 
     /// Show "Dönüş: 14:30" on the lock screen.
     @Published var awayReturnEnabled: Bool {
         didSet {
-            UserDefaults.standard.set(awayReturnEnabled, forKey: Self.awayReturnEnabledKey)
+            defaults.set(awayReturnEnabled, forKey: Self.awayReturnEnabledKey)
         }
     }
 
     /// "Back in N minutes", counted from the moment of locking (a ReturnTimeSteps value).
     @Published var awayReturnMinutes: Int {
         didSet {
-            UserDefaults.standard.set(awayReturnMinutes, forKey: Self.awayReturnMinutesKey)
+            defaults.set(awayReturnMinutes, forKey: Self.awayReturnMinutesKey)
         }
     }
 
-    init() {
+    private let defaults: UserDefaults
+
+    /// Tests pass their own suite, so parallel runs don't share settings.
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         // object(forKey:) (not double(forKey:)) so a missing key is
         // distinguishable from a stored 0.0.
-        let stored = UserDefaults.standard.object(forKey: Self.opacityKey) as? Double
+        let stored = defaults.object(forKey: Self.opacityKey) as? Double
         overlayOpacity = Transparency.clamp(stored ?? Transparency.defaultOpacity)
 
         // Default on (preserve the prior always-prevent-sleep behaviour).
-        let storedSleep = UserDefaults.standard.object(forKey: Self.preventSleepKey) as? Bool
+        let storedSleep = defaults.object(forKey: Self.preventSleepKey) as? Bool
         preventSleepWhileLocked = storedSleep ?? true
 
         // Default off — capture is opt-in.
-        let storedCapture = UserDefaults.standard.object(forKey: Self.captureIntruderPhotoKey) as? Bool
+        let storedCapture = defaults.object(forKey: Self.captureIntruderPhotoKey) as? Bool
         captureIntruderPhoto = storedCapture ?? false
 
-        let storedPreset = UserDefaults.standard.string(forKey: Self.awayPresetKey)
+        let storedPreset = defaults.string(forKey: Self.awayPresetKey)
         awayPreset = storedPreset.flatMap(AwayPreset.init(rawValue:)) ?? .none
-        awayCustomText = UserDefaults.standard.string(forKey: Self.awayCustomTextKey) ?? ""
+        awayCustomText = defaults.string(forKey: Self.awayCustomTextKey) ?? ""
         // Before the on/off switch existed, 0 minutes meant "off".
-        let storedMinutes = UserDefaults.standard.integer(forKey: Self.awayReturnMinutesKey)
-        let storedEnabled = UserDefaults.standard.object(forKey: Self.awayReturnEnabledKey) as? Bool
+        let storedMinutes = defaults.integer(forKey: Self.awayReturnMinutesKey)
+        let storedEnabled = defaults.object(forKey: Self.awayReturnEnabledKey) as? Bool
         awayReturnEnabled = storedEnabled ?? (storedMinutes > 0)
         awayReturnMinutes = storedMinutes > 0 ? storedMinutes : ReturnTimeSteps.defaultMinutes
 
-        let storedKind = UserDefaults.standard.string(forKey: Self.floatingKindKey)
+        let storedKind = defaults.string(forKey: Self.floatingKindKey)
         floatingKind = storedKind.flatMap(FloatingIconKind.init(rawValue:)) ?? .none
-        floatingEmoji = UserDefaults.standard.string(forKey: Self.floatingEmojiKey) ?? "☕"
-        floatingImageName = UserDefaults.standard.string(forKey: Self.floatingImageNameKey)
-        let storedSize = UserDefaults.standard.string(forKey: Self.floatingSizeKey)
+        floatingEmoji = defaults.string(forKey: Self.floatingEmojiKey) ?? "☕"
+        floatingImageName = defaults.string(forKey: Self.floatingImageNameKey)
+        let storedSize = defaults.string(forKey: Self.floatingSizeKey)
         floatingSize = storedSize.flatMap(FloatingIconSize.init(rawValue:)) ?? .medium
-        keepMediaPlaying = UserDefaults.standard.bool(forKey: Self.keepMediaPlayingKey)
+        keepMediaPlaying = defaults.bool(forKey: Self.keepMediaPlayingKey)
 
-        lockShortcut = UserDefaults.standard.string(forKey: Self.lockShortcutKey)
+        lockShortcut = defaults.string(forKey: Self.lockShortcutKey)
             .flatMap(LockShortcut.init(storageValue:)) ?? .standard
     }
 
@@ -123,7 +127,7 @@ final class AppSettingsStore: ObservableObject {
     /// which also registers it.
     @Published var lockShortcut: LockShortcut {
         didSet {
-            UserDefaults.standard.set(lockShortcut.storageValue, forKey: Self.lockShortcutKey)
+            defaults.set(lockShortcut.storageValue, forKey: Self.lockShortcutKey)
         }
     }
 
@@ -131,28 +135,28 @@ final class AppSettingsStore: ObservableObject {
     /// pauses whatever is playing.
     @Published var keepMediaPlaying: Bool {
         didSet {
-            UserDefaults.standard.set(keepMediaPlaying, forKey: Self.keepMediaPlayingKey)
+            defaults.set(keepMediaPlaying, forKey: Self.keepMediaPlayingKey)
         }
     }
 
     /// How big the drifting icon is.
     @Published var floatingSize: FloatingIconSize {
         didSet {
-            UserDefaults.standard.set(floatingSize.rawValue, forKey: Self.floatingSizeKey)
+            defaults.set(floatingSize.rawValue, forKey: Self.floatingSizeKey)
         }
     }
 
     /// What drifts around the lock screen.
     @Published var floatingKind: FloatingIconKind {
         didSet {
-            UserDefaults.standard.set(floatingKind.rawValue, forKey: Self.floatingKindKey)
+            defaults.set(floatingKind.rawValue, forKey: Self.floatingKindKey)
         }
     }
 
     /// The emoji used when `floatingKind == .emoji`.
     @Published var floatingEmoji: String {
         didSet {
-            UserDefaults.standard.set(floatingEmoji, forKey: Self.floatingEmojiKey)
+            defaults.set(floatingEmoji, forKey: Self.floatingEmojiKey)
         }
     }
 
@@ -160,7 +164,7 @@ final class AppSettingsStore: ObservableObject {
     /// Re-set on every import so views reload the image.
     @Published var floatingImageName: String? {
         didSet {
-            UserDefaults.standard.set(floatingImageName, forKey: Self.floatingImageNameKey)
+            defaults.set(floatingImageName, forKey: Self.floatingImageNameKey)
         }
     }
 

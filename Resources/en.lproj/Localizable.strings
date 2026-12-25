@@ -99,3 +99,33 @@
 "Otomatik güncelle" = "Update automatically";
 "Yalnızca bu Mac'te saklanır" = "Kept on this Mac only";
 "Leave My Mac Alone'dan çık" = "Quit Leave My Mac Alone";
+
+/* --- Horizontal panel --- */
+"Ayarlar" = "Settings";
+"Geri" = "Back";
+"Kilitlenince ekranın böyle görünür" = "How your screen looks when locked";
+"Kilit ekranında ne yazsın?" = "What should the lock screen say?";
+"Nasıl kilitlensin?" = "How do you want to lock?";
+"Kilitliyken ne olsun?" = "What happens while locked?";
+"Mesaj" = "Message";
+"Mesaj ve dönüş saati" = "Message and return time";
+"Dönüş saatini göster" = "Show return time";
+"Hareketli simge" = "Moving icon";
+"Müzik ve video dursun" = "Pause music and video";
+"Mac uyanık kalsın" = "Keep the Mac awake";
+"Kurcalayanın fotoğrafını çek" = "Photograph intruders";
+"Güncellemeler" = "Updates";
+"Yüklü sürüm: %@" = "Installed version: %@";
+"Kısayol" = "Shortcut";
+"Kilitleme kısayolu" = "Lock shortcut";
+"Yeni kısayola şimdi bas…" = "Press the new shortcut now…";
+"Sol elle, iki tuş" = "Two keys, left hand";
+"Hangi uygulamada olursan ol, buna basınca Mac kilitlenir." = "Press this in any app to lock your Mac.";
+"Vazgeçmek için Esc'e bas." = "Press Esc to cancel.";
+"Kaydedildi." = "Saved.";
+"Varsayılana dön" = "Use default";
+"Bu tuşu yazarken de kullanıyorsun. ⌃, ⌥ veya ⌘ ile birlikte bas." = "You also use this key for typing. Press it together with ⌃, ⌥ or ⌘.";
+"Uygulamalar bunu kendi kısayolu olarak kullanabilir (kopyala, kapat gibi). ⌃ ekleyip dene." = "Apps may use this as their own shortcut (like Copy or Close). Try adding ⌃.";
+"Bu tuşlarla @ gibi karakterler yazılıyor. ⌃ ile dene." = "These keys type characters such as @. Try ⌃ instead.";
+"Bunu macOS kullanıyor. Başka bir kısayol dene." = "macOS uses this one. Try another shortcut.";
+"Bu kısayol ayarlanamadı, eskisi geçerli. Başka bir kısayol dene." = "This shortcut couldn’t be set, so the old one still works. Try another.";

@@ -15,7 +15,8 @@ sol elle basılamıyordu; kullanıcı kendi kısayolunu giremiyordu.
 - "Masadan kalkınca" satırı bu işte yoktur; yakınlık kilidiyle eklenir.
 
 ## Kısayol
-- Varsayılan ⌃Esc. Hazır seçenekler: ⌃Esc, ⌃Q, ⌥Tab. Güncelleyenlerde de ⌃⌥⌘L'nin yerini alır.
+- Varsayılan ⌃⌥⌘L olarak kalır (kullanıcı kararı, 2026-12-25). Sol elle iki tuşluk hazır
+  seçenekler: ⌃Esc, ⌃Q, ⌥Tab. "Varsayılana dön" ⌃⌥⌘L'yi geri getirir.
 - "Değiştir" sonrası basılan ilk geçerli tuş kaydedilir; yalın Esc vazgeçer. Kayıt sürerken
   eski kısayol askıya alınır; panel kapanır ya da sayfadan çıkılırsa geri gelir.
 - Reddedilenler: değiştiricisiz tuş (F tuşları hariç), yalnızca ⌘ (veya ⇧⌘) + tuş, karakter

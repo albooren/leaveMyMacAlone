@@ -2,10 +2,22 @@ import AppKit
 import LeaveMyMacAloneCore
 import LocalAuthentication
 
+/// Debug builds can keep their settings in a separate suite, so the end-to-end tests
+/// never touch the owner's.
+private func makeSettingsDefaults() -> UserDefaults {
+    #if DEBUG
+    if let suite = ProcessInfo.processInfo.environment["LMMA_TEST_SETTINGS_SUITE"],
+       let defaults = UserDefaults(suiteName: suite) {
+        return defaults
+    }
+    #endif
+    return .standard
+}
+
 /// Owns every subsystem and coordinates lock → authenticate → unlock.
 @MainActor
 final class AppController {
-    private let store = AppSettingsStore()
+    private let store = AppSettingsStore(defaults: makeSettingsDefaults())
     private let sleepGuard = SleepGuard()
     private let shield = ShieldController()
     private let inputBlocker = InputBlocker()
