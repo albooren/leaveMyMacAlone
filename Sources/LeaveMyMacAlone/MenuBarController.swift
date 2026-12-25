@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import Combine
 import SwiftUI
 import UserNotifications
 import LeaveMyMacAloneCore
@@ -8,9 +9,8 @@ import LeaveMyMacAloneCore
 // and buttons unresponsive. Allow it (the panel is non-activating, so this does
 // not steal activation from the user's current app).
 //
-// The SwiftUI content grows and shrinks (custom-message field, return stepper,
-// image row), and the hosting view resizes the window to fit. Pin the top edge
-// so it always hangs from the menu bar instead of growing up into it.
+// The hosting view may resize the window. Pin the top edge so it always hangs from
+// the menu bar instead of growing up into it.
 final class KeyablePanel: NSPanel {
     override var canBecomeKey: Bool { true }
 
@@ -28,21 +28,36 @@ final class MenuBarController {
 
     var onLockNow: () -> Void = {}
     var onQuit: () -> Void = {}
+    var onSetProximity: (Bool) -> Void = { _ in }
+    /// False while locked: a dialog or permission step can end after the Mac locked itself.
+    var mayOpenPanel: () -> Bool = { true }
 
     private let store: AppSettingsStore
     private let updates: UpdateController
+    private let recorder: ShortcutRecorder
+    private let proximity: ProximityController
+    private var warningObserver: AnyCancellable?
     private let statusItem: NSStatusItem
     private let preview: PreviewOverlayController
     private var panel: KeyablePanel?
     private var globalClickMonitor: Any?
     private var localKeyMonitor: Any?
+    private var appSwitchObserver: NSObjectProtocol?
 
-    init(store: AppSettingsStore, updates: UpdateController) {
+    init(store: AppSettingsStore, updates: UpdateController, recorder: ShortcutRecorder,
+         proximity: ProximityController) {
         self.store = store
         self.updates = updates
+        self.recorder = recorder
+        self.proximity = proximity
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         self.preview = PreviewOverlayController(store: store)
         configureStatusButton()
+        // The owner relies on the proximity lock without looking at it, so a problem has
+        // to show in the menu bar.
+        warningObserver = proximity.$status.map(\.needsWarning).removeDuplicates().sink { [weak self] warning in
+            self?.statusItem.button?.image = StatusBarIcon.make(warning: warning)
+        }
     }
 
     /// When the user enables intruder capture, request Camera permission now (a
@@ -98,12 +113,16 @@ final class MenuBarController {
         if panel == nil { openPanel() } else { closePanel() }
     }
 
-    private func openPanel() {
-        guard let button = statusItem.button, let buttonWindow = button.window else { return }
+    func openPanel(page: PanelPage = .home, imagePick: ImagePick? = nil) {
+        guard mayOpenPanel(), panel == nil, let button = statusItem.button, let buttonWindow = button.window else { return }
 
         let root = SettingsView(
             store: store,
             updates: updates,
+            recorder: recorder,
+            proximity: proximity,
+            initialPage: page,
+            imagePick: imagePick,
             onLockNow: { [weak self] in self?.closePanel(); self?.onLockNow() },
             onQuit: { [weak self] in self?.closePanel(); self?.onQuit() },
             onSliderEditing: { [weak self] editing in
@@ -117,7 +136,11 @@ final class MenuBarController {
                 self?.updates.checkForUpdates()
             },
             onChooseImage: { [weak self] in self?.chooseFloatingImage() },
-            maxHeight: maxPanelHeight(for: buttonWindow.screen)
+            onOpenAuthorPage: { [weak self] in
+                self?.closePanel()
+                if let url = AuthorCredit.pageURL { NSWorkspace.shared.open(url) }
+            },
+            onSetProximity: { [weak self] in self?.onSetProximity($0) }
         )
         let hosting = FirstMouseHostingView(rootView: root)
         hosting.layoutSubtreeIfNeeded()
@@ -160,21 +183,18 @@ final class MenuBarController {
         // safety net if the panel closes mid-drag.
     }
 
-    /// Room below the menu bar, minus a small margin.
-    private func maxPanelHeight(for screen: NSScreen?) -> CGFloat {
-        let visible = (screen ?? NSScreen.main ?? NSScreen.screens.first)?.visibleFrame ?? .zero
-        return max(300, visible.height - 12)
-    }
-
     /// The open panel can't sit above our popUpMenu-level panel, so close the
     /// panel, run the picker, then reopen it to show the result.
     private func chooseFloatingImage() {
         closePanel()
-        if let name = FloatingImageStore.chooseAndImport() {
+        switch FloatingImageStore.chooseAndImport() {
+        case .success(let name):
             store.floatingImageName = name
             store.floatingKind = .image
+            openPanel(page: .icon)
+        case .failure(let error):
+            openPanel(page: .icon, imagePick: error.pick)
         }
-        openPanel()
     }
 
     private func installDismissMonitors() {
@@ -193,11 +213,26 @@ final class MenuBarController {
                 self.closePanel()
             }
         }
-        // Escape closes the panel.
+        // After Cmd+Tab the keys go elsewhere: stop recording, which puts the shortcut back.
+        appSwitchObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.recorder.stop() }
+        }
+        // Keys go to the shortcut recorder while it is recording; otherwise Escape
+        // closes the panel.
         localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
-            guard event.keyCode == 53 else { return event }   // Escape
-            MainActor.assumeIsolated { self?.closePanel() }
-            return nil
+            let keyCode = event.keyCode
+            let modifiers = LockShortcut.Modifiers(event.modifierFlags)
+            let isRepeat = event.isARepeat
+            let consumed = MainActor.assumeIsolated { () -> Bool in
+                guard let self else { return false }
+                if self.recorder.handle(keyCode: keyCode, modifiers: modifiers, isRepeat: isRepeat) { return true }
+                guard keyCode == 53 else { return false }   // Escape
+                self.closePanel()
+                return true
+            }
+            return consumed ? nil : event
         }
     }
 
@@ -206,8 +241,12 @@ final class MenuBarController {
         return window.convertToScreen(button.convert(button.bounds, to: nil))
     }
 
-    private func closePanel() {
+    func closePanel() {
+        recorder.stop()          // a closed panel must leave the shortcut working
+        proximity.panelClosed()
         preview.stop()           // revert the screen to normal
+        if let observer = appSwitchObserver { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
+        appSwitchObserver = nil
         if let monitor = globalClickMonitor { NSEvent.removeMonitor(monitor); globalClickMonitor = nil }
         if let monitor = localKeyMonitor { NSEvent.removeMonitor(monitor); localKeyMonitor = nil }
         statusItem.button?.highlight(false)

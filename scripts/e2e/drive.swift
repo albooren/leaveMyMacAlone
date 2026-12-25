@@ -5,7 +5,8 @@
 //  - a detached deadman SIGKILLs the test copy after `deadmanSeconds`, whatever
 //    happens to this process, so the screen always clears;
 //  - no key is ever posted unless `locked()` holds (copy alive, shield on screen, copy
-//    frontmost), so a keystroke can't land in another app.
+//    frontmost), so a keystroke can't land in another app. The exception is
+//    custom-shortcut, which has to press Ctrl+Opt+Cmd+L and Ctrl+Q on an unlocked Mac.
 //
 // Limits worth knowing:
 //  - synthetic Cmd+Opt+Esc does not open Force Quit even on an unlocked Mac, so that
@@ -15,7 +16,7 @@
 import AppKit
 import ApplicationServices
 
-let deadmanSeconds = 45
+let deadmanSeconds = 60
 let bundleID = "com.alperenkisi.leavemymacalone"
 
 // MARK: - Helpers
@@ -172,6 +173,11 @@ if scenario == "slow-check-near-timeout" {
     testEnvironment["LMMA_TEST_AUTH_TIMEOUT"] = "3"
     testEnvironment["LMMA_TEST_VERIFY_DELAY"] = "3"
 }
+// Its own settings, so the owner's shortcut is never touched.
+let ownLock = ["custom-shortcut", "proximity-lock", "proximity-over-dialog"].contains(scenario)
+let settingsSuite = ownLock ? "lmma-e2e" : nil
+if scenario.hasPrefix("proximity-") { testEnvironment["LMMA_TEST_PROXIMITY"] = "1" }
+testEnvironment["LMMA_TEST_SETTINGS_SUITE"] = settingsSuite
 proc.environment = ProcessInfo.processInfo.environment.merging(testEnvironment) { $1 }
 try proc.run()
 let pid = proc.processIdentifier
@@ -189,6 +195,7 @@ func finish(_ code: Int32 = 0) -> Never {
     if alive() { kill(pid, SIGKILL) }
     deadman.terminate()
     spin(0.5)
+    if let settingsSuite { UserDefaults.standard.removePersistentDomain(forName: settingsSuite) }
     exit(code)
 }
 
@@ -203,7 +210,7 @@ func requireLocked(_ doing: String) {
     }
 }
 
-func lockThroughMenu() -> Bool {
+func openMenu() -> Bool {
     let app = axApp(pid)
     guard waitUntil(4, { attr(app, "AXExtrasMenuBar") != nil }),
           let bar = attr(app, "AXExtrasMenuBar"),
@@ -212,6 +219,67 @@ func lockThroughMenu() -> Bool {
         return false
     }
     AXUIElementPerformAction(item, "AXPress" as CFString)
+    return true
+}
+
+func menuPanelOpen() -> Bool {
+    findButton(in: axApp(pid)) { $0.contains("Şimdi Kilitle") || $0.contains("Lock Now") } != nil
+}
+
+/// Press a button in the open menu panel, by its Turkish or English label.
+func pressInMenu(_ turkish: String, _ english: String) -> Bool {
+    let app = axApp(pid)
+    let match: (String) -> Bool = { $0.contains(turkish) || $0.contains(english) }
+    guard waitUntil(3, { findButton(in: app, match) != nil }), let button = findButton(in: app, match) else {
+        log("no \(english) button")
+        return false
+    }
+    AXUIElementPerformAction(button, "AXPress" as CFString)
+    spin(0.4)
+    return true
+}
+
+let defaultShortcut: (CGKeyCode, [(CGKeyCode, CGEventFlags)]) =
+    (0x25, [(0x3B, .maskControl), (0x3A, .maskAlternate), (0x37, .maskCommand)])
+let controlQ: (CGKeyCode, [(CGKeyCode, CGEventFlags)]) = (0x0C, [(0x3B, .maskControl)])
+
+/// A combination with real modifier events, pressed and released in order.
+func press(_ combination: (key: CGKeyCode, modifiers: [(CGKeyCode, CGEventFlags)])) {
+    var flags: CGEventFlags = []
+    for (code, flag) in combination.modifiers { flags.insert(flag); key(code, true, flags) }
+    key(combination.key, true, flags); key(combination.key, false, flags)
+    for (code, flag) in combination.modifiers.reversed() { flags.remove(flag); key(code, false, flags) }
+}
+
+/// Picks Ctrl+Q as the shortcut in the real panel, then locks with it.
+func lockWithCustomShortcut() {
+    func isLocked() -> Bool { !shieldBounds(pid).isEmpty }
+    func recording() -> Bool {
+        allText(of: axApp(pid)).contains { $0.contains("Yeni kısayola") || $0.contains("Press the new") }
+    }
+    func record(_ combination: (CGKeyCode, [(CGKeyCode, CGEventFlags)])) {
+        guard pressInMenu("Değiştir", "Change"), waitUntil(2, recording) else {
+            check(false, "the panel starts recording"); finish(1)
+        }
+        press(combination)
+        spin(0.6)
+    }
+    guard openMenu(), pressInMenu("Kısayol", "Shortcut") else { check(false, "the shortcut page opens"); finish(1) }
+    record(defaultShortcut)
+    check(!isLocked() && !recording(), "pressing the current shortcut while recording does not lock")
+    record(controlQ)
+    check(!isLocked() && !recording(), "a new shortcut is recorded")
+    tap(0x35) // Escape closes the panel
+    spin(0.5)
+    press(defaultShortcut)
+    check(!waitUntil(1.5, isLocked), "the old shortcut no longer locks")
+    press(controlQ)
+    check(waitUntil(4, isLocked), "the new shortcut locks")
+}
+
+func lockThroughMenu() -> Bool {
+    guard openMenu() else { return false }
+    let app = axApp(pid)
     let isLock: (String) -> Bool = { $0.contains("Şimdi Kilitle") || $0.contains("Lock Now") }
     guard waitUntil(3, { findButton(in: app, isLock) != nil }), let button = findButton(in: app, isLock) else {
         log("no lock button")
@@ -412,13 +480,73 @@ if scenario == "lock-with-other-app-in-front" {
     spin(0.9)
 }
 
-guard lockThroughMenu() else {
+if scenario == "custom-shortcut" {
+    spin(1.5)
+    lockWithCustomShortcut()
+}
+
+if scenario == "proximity-lock" {
+    // The scripted device leaves within seconds; if someone is typing on this Mac the lock
+    // waits up to 30 seconds more.
+    check(openMenu() && waitUntil(3) { menuPanelOpen() }, "the panel is open when the device leaves")
+    let locksItself = waitUntil(38) { !shieldBounds(pid).isEmpty }
+    // The owner may be using this Mac: a click in the test copy's panel starts it over.
+    if !locksItself { log("panel shows: \(allText(of: axApp(pid)))") }
+    check(locksItself, "the Mac locks by itself")
+}
+
+if scenario == "proximity-over-dialog" {
+    // The owner walks off with the image picker open: a modal dialog, which keeps clicks and
+    // keys from every window that doesn't ask for them.
+    func pressTab(_ turkish: String, _ english: String) {
+        for win in windows(of: axApp(pid)) {
+            _ = walk(win) { el in
+                guard (attr(el, "AXRole") as? String) == "AXRadioButton",
+                      texts(el).contains(where: { $0 == turkish || $0 == english }) else { return false }
+                AXUIElementPerformAction(el, "AXPress" as CFString)
+                return true
+            }
+        }
+        spin(0.4)
+    }
+    func pickerOpen() -> Bool {
+        windows(of: axApp(pid)).contains { (attr($0, "AXIdentifier") as? String) == "open-panel" }
+    }
+    let opened = openMenu() && pressInMenu("Hareketli simge", "Moving icon")
+    pressTab("Resim", "Image")
+    let picking = pressInMenu("esim seç", "image…") // "Resim seç…" or "Başka resim seç…"
+    check(opened && picking && waitUntil(5, pickerOpen), "the image picker is open when the device leaves")
+    check(waitUntil(38) { !shieldBounds(pid).isEmpty }, "the Mac locks by itself")
+    check(waitUntil(2) { !pickerOpen() }, "the lock closes the picker")
+}
+
+guard ownLock || lockThroughMenu() else {
     check(false, "\(scenario): could not lock (does this terminal have Accessibility permission?)")
     finish(1)
 }
 spin(0.8)
 
 switch scenario {
+
+case "proximity-lock":
+    check(!menuPanelOpen(), "the panel is gone")
+    check(everyDisplayCovered(pid) && kioskInForce(), "the lock is complete")
+    check(locked(), "in front of everything else")
+
+case "proximity-over-dialog":
+    guard let button = unlockButton() else { check(false, "unlock button not found"); finish(1) }
+    requireLocked("clicking")
+    mouseClick(at: axCenter(button), down: .leftMouseDown, up: .leftMouseUp, button: .left)
+    check(waitUntil(3) { secureInputHeld() }, "a click on Unlock opens the password field")
+    requireLocked("typing")
+    tap(0x00); tap(0x0B); tap(0x08) // "abc"
+    tap(0x24)
+    check(waitUntil(5) { shieldBounds(pid).isEmpty }, "the typed password unlocks")
+    check(alive() && !kioskInForce(), "nothing is left of the lock")
+    check(!menuPanelOpen(), "the menu does not pop up by itself")
+
+case "custom-shortcut":
+    check(everyDisplayCovered(pid) && kioskInForce(), "the lock is complete")
 
 case "quit-while-locked":
     // The quit Apple event: what pressing Q in the Cmd+Tab switcher sends.

@@ -23,6 +23,7 @@ restore() {
     fi
     [ -n "$FRONT_BUNDLE" ] && open -b "$FRONT_BUNDLE"
     rm -rf "$WORK"
+    rm -f "$HOME/Library/Preferences/lmma-e2e.plist"   # settings of the scenarios that need their own
 }
 trap restore EXIT
 
@@ -41,7 +42,7 @@ if [ ${#SCENARIOS[@]} -eq 0 ]; then
                no-context-menu launcher-during-auth focus-reclaim-spares-controls launcher-without-accessibility
                reclaim-foreground wrong-password cancel-and-keyboard-route every-display-covered sigterm-rescue)
     # The fixed test password and timing hooks only exist in debug builds.
-    [ "$RELEASE" = "1" ] || SCENARIOS+=(unlock-and-quit slow-check-near-timeout directory-unavailable)
+    [ "$RELEASE" = "1" ] || SCENARIOS+=(proximity-lock proximity-over-dialog custom-shortcut unlock-and-quit slow-check-near-timeout directory-unavailable)
 fi
 
 LOG="$WORK/results.log"
@@ -49,7 +50,7 @@ LOG="$WORK/results.log"
 for s in "${SCENARIOS[@]}"; do
     echo "===================== $s ====================="
     TEST_PASSWORD=""
-    case "$s" in unlock-and-quit|slow-check-near-timeout|directory-unavailable) TEST_PASSWORD="abc" ;; esac
+    case "$s" in unlock-and-quit|slow-check-near-timeout|directory-unavailable|proximity-over-dialog) TEST_PASSWORD="abc" ;; esac
     "$WORK/drive" "$APP" "$s" $TEST_PASSWORD 2>&1 | grep -v sandbox_extension | tee "$WORK/scenario.log"
     STATUS="${PIPESTATUS[0]}"
     cat "$WORK/scenario.log" >> "$LOG"

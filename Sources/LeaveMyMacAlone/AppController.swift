@@ -1,11 +1,38 @@
 import AppKit
+import CoreBluetooth
 import LeaveMyMacAloneCore
 import LocalAuthentication
+
+/// Debug builds can keep their settings in a separate suite, so the end-to-end tests
+/// never touch the owner's.
+private func makeSettingsDefaults() -> UserDefaults {
+    #if DEBUG
+    if let suite = ProcessInfo.processInfo.environment["LMMA_TEST_SETTINGS_SUITE"],
+       let defaults = UserDefaults(suiteName: suite) {
+        return defaults
+    }
+    #endif
+    return .standard
+}
+
+/// Debug builds can replace the radio with a scripted device that is near, then leaves.
+@MainActor
+private func makeProximityController(store: AppSettingsStore) -> ProximityController {
+    #if DEBUG
+    let environment = ProcessInfo.processInfo.environment
+    if environment["LMMA_TEST_PROXIMITY"] != nil, environment["LMMA_TEST_SETTINGS_SUITE"] != nil {
+        store.proximityDeviceID = UUID()
+        store.proximityEnabled = true
+        return ProximityController(store: store, makeSensor: { DepartingDevice() })
+    }
+    #endif
+    return ProximityController(store: store)
+}
 
 /// Owns every subsystem and coordinates lock → authenticate → unlock.
 @MainActor
 final class AppController {
-    private let store = AppSettingsStore()
+    private let store = AppSettingsStore(defaults: makeSettingsDefaults())
     private let sleepGuard = SleepGuard()
     private let shield = ShieldController()
     private let inputBlocker = InputBlocker()
@@ -20,6 +47,9 @@ final class AppController {
     private var menuBar: MenuBarController?
     private var updates: UpdateController?
     private var hotKey: GlobalHotKey?
+    private var proximity: ProximityController?
+    /// False while macOS's own lock screen or another user's session is in front.
+    private var sessionActive = true
 
     // Auth lifecycle guards. `authEpoch` is bumped whenever the auth panel opens,
     // closes or the lock ends; a completing attempt only acts on its result if its
@@ -54,7 +84,23 @@ final class AppController {
         })
         self.updates = updates
 
-        let menu = MenuBarController(store: store, updates: updates)
+        let recorder = ShortcutRecorder(
+            store: store,
+            systemShortcuts: LockShortcut.enabledSystemShortcuts,
+            suspend: { [weak self] in self?.hotKey?.unregister() },
+            activate: { [weak self] in self?.hotKey?.register($0) ?? false })
+
+        let proximity = makeProximityController(store: store)
+        proximity.onShouldLock = { [weak self] in self?.autoLock() }
+        proximity.isMacLocked = { [weak self] in
+            guard let self else { return false }
+            return self.machine.state != .unlocked || !self.sessionActive
+        }
+        self.proximity = proximity
+
+        let menu = MenuBarController(store: store, updates: updates, recorder: recorder, proximity: proximity)
+        menu.mayOpenPanel = { [weak self] in self?.machine.state == .unlocked }
+        menu.onSetProximity = { [weak self] in self?.setProximity($0) }
         menu.onLockNow = { [weak self] in
             guard let self else { return }
             Task { @MainActor in self.lock() }
@@ -64,12 +110,14 @@ final class AppController {
         }
         menuBar = menu
 
-        // ⌃⌥⌘L locks the Mac. The kiosk turns global hot keys off while locked, so
+        // The owner's shortcut locks the Mac. The kiosk turns global hot keys off while locked, so
         // during a lock it only fires if we have lost the foreground. See handleHotKey.
-        hotKey = GlobalHotKey(onPressed: { [weak self] in
+        let hotKey = GlobalHotKey(onPressed: { [weak self] in
             guard let self else { return }
             Task { @MainActor in self.handleHotKey() }
         })
+        _ = hotKey.register(store.lockShortcut) // logs a failure
+        self.hotKey = hotKey
 
         store.onOpacityChange = { [weak self] opacity in
             guard let self else { return }
@@ -77,6 +125,7 @@ final class AppController {
         }
 
         registerPowerObservers()
+        proximity.start()
         intruder.installNotificationDelegate()
 
         // Launch into the menu bar; NEVER auto-lock and NEVER prompt for
@@ -84,7 +133,7 @@ final class AppController {
         // user actually tries to lock (see lock()).
     }
 
-    /// Entry point for locking ("Şimdi Kilitle" and ⌃⌥⌘L). The event tap needs
+    /// Entry point for locking ("Şimdi Kilitle" and the shortcut). The event tap needs
     /// Accessibility; if it isn't granted yet, walk the user through it and lock
     /// automatically once granted. If already granted, lock immediately.
     func lock() {
@@ -102,22 +151,83 @@ final class AppController {
         guard onboardingTask == nil else { return } // onboarding already in flight
         onboardingTask = Task { @MainActor in
             defer { self.onboardingTask = nil }
-            _ = InputBlocker.ensureAccessibilityPermission(prompt: false) // register in the list
-            guard self.promptPermissionStep(
-                name: "Erişilebilirlik",
-                paneURL: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
-            ) else { return }
-            guard await self.waitForGrant({ InputBlocker.hasAccessibilityPermission() }) else {
-                self.showOnboardingTimeoutAlert(name: "Erişilebilirlik"); return
-            }
             // Granted — lock now, if still idle.
-            if self.machine.state == .unlocked { self.engageLock() }
+            if await self.obtainAccessibility(), self.machine.state == .unlocked { self.engageLock() }
+        }
+    }
+
+    /// Walks the user through granting Accessibility. False if they cancel or it times out.
+    private func obtainAccessibility() async -> Bool {
+        _ = InputBlocker.ensureAccessibilityPermission(prompt: false) // register in the list
+        guard promptPermissionStep(
+            name: "Erişilebilirlik",
+            paneURL: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+        ) else { return false }
+        guard await waitForGrant({ InputBlocker.hasAccessibilityPermission() }) else {
+            showOnboardingTimeoutAlert(name: "Erişilebilirlik")
+            return false
+        }
+        return true
+    }
+
+    // MARK: - Proximity lock
+
+    /// Turning it on asks for every permission right away: later, nobody is at the Mac to
+    /// answer. Without them it stays off, so it never looks like it guards when it can't.
+    private func setProximity(_ on: Bool) {
+        guard let proximity, on else {
+            proximity?.setEnabled(false)
+            return
+        }
+        guard onboardingTask == nil else { return }
+        let asksForBluetooth = CBManager.authorization == .notDetermined
+        if InputBlocker.hasAccessibilityPermission(), !asksForBluetooth {
+            proximity.setEnabled(CBManager.authorization == .allowedAlways)
+            if CBManager.authorization != .allowedAlways { proximity.noteBluetoothDenied() }
+            return
+        }
+        // The panel floats above system dialogs, so it steps aside while they are up.
+        menuBar?.closePanel()
+        onboardingTask = Task { @MainActor in
+            defer {
+                self.onboardingTask = nil
+                self.menuBar?.openPanel(page: .proximity)
+            }
+            if !InputBlocker.hasAccessibilityPermission() {
+                guard await self.obtainAccessibility() else { return }
+            }
+            if asksForBluetooth { NSApp.activate(ignoringOtherApps: true) }
+            proximity.setEnabled(true) // starting Bluetooth is what brings up its prompt
+            _ = await self.waitForGrant({ CBManager.authorization != .notDetermined })
+            if CBManager.authorization != .allowedAlways {
+                proximity.setEnabled(false)
+                proximity.noteBluetoothDenied()
+            }
+        }
+    }
+
+    /// The chosen device left. Nobody is here, so this never opens a dialog: what stops it
+    /// from locking is shown in the menu bar instead.
+    private func autoLock() {
+        switch AutoLockGate.decide(state: machine.state, sessionActive: sessionActive,
+                                   hasAccessibility: InputBlocker.hasAccessibilityPermission()) {
+        case .skip:
+            break
+        case .warnAccessibility:
+            proximity?.noteLockProblem(.accessibilityMissing)
+        case .lock:
+            menuBar?.closePanel()
+            engageLock(automatic: true)
         }
     }
 
     /// The actual locking sequence (Accessibility already granted).
-    private func engageLock() {
+    private func engageLock(automatic: Bool = false) {
         guard machine.lock() else { return } // ignore if not unlocked
+        // An open dialog of ours (the image picker, an alert) would make the lock screen deaf:
+        // it holds up the main queue, so neither the Unlock button nor a typed key gets
+        // through. Ends as if cancelled.
+        if NSApp.modalWindow != nil { NSApp.abortModal() }
         intruder.beginSession(enabled: store.captureIntruderPhoto)
         // Stop audio/video so nothing keeps playing (or leaking sound) at an
         // unattended desk — unless the owner chose to keep their music going.
@@ -135,7 +245,8 @@ final class AppController {
         // return focus to the password field while authenticating.
         shield.show(opacity: store.overlayOpacity, away: store.awayStatus(),
                    floating: store.floatingIcon(),
-                   floatingSize: store.floatingSize, onInteract: { [weak self] in
+                   floatingSize: store.floatingSize, floatingSpeed: store.floatingSpeed,
+                   messageTextSize: store.messageTextSize, clockTextSize: store.clockTextSize, onInteract: { [weak self] in
             guard let self else { return }
             Task { @MainActor in self.handleBackgroundClick() }
         }, onUnlock: { [weak self] in
@@ -160,7 +271,11 @@ final class AppController {
             shield.hide()
             sleepGuard.end()
             _ = machine.abortLock()
-            showTapFailureAlert()
+            if automatic {
+                proximity?.noteLockProblem(.blockingFailed)
+            } else {
+                showTapFailureAlert()
+            }
         }
     }
 
@@ -313,11 +428,12 @@ final class AppController {
         sleepGuard.end()
         intruder.postUnlockNotification()
         intruder.endSession()
+        proximity?.rearm()
         installHeldUpdateSoon()
     }
 
     /// Close the auth panel and return to a clean locked state. Invoked by the panel's
-    /// cancel button and Escape, ⌃⌥⌘L during auth, the auth watchdog and going to sleep.
+    /// cancel button and Escape, the lock shortcut during auth, the auth watchdog and going to sleep.
     private func panicRelock() {
         focusGuard.stop()
         authEpoch &+= 1             // supersede the in-flight attempt's result
@@ -382,6 +498,19 @@ final class AppController {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.handleSleep() }
         })
+        for (name, active) in [(NSWorkspace.sessionDidBecomeActiveNotification, true),
+                               (NSWorkspace.sessionDidResignActiveNotification, false)] {
+            powerObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.handleSession(active: active) }
+            })
+        }
+        for (name, active) in [("com.apple.screenIsUnlocked", true), ("com.apple.screenIsLocked", false)] {
+            powerObservers.append(DistributedNotificationCenter.default().addObserver(
+                forName: Notification.Name(name), object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.handleSession(active: active) }
+            })
+        }
         // The kiosk only holds while WE are frontmost, so losing the foreground for any
         // reason (an app calling activate, a background agent) must be undone at once.
         // No system UI legitimately needs the foreground during a lock any more: auth
@@ -406,9 +535,15 @@ final class AppController {
         shield.reassert()
     }
 
+    private func handleSession(active: Bool) {
+        sessionActive = active
+        if active { proximity?.rearm() }
+    }
+
     /// A session-level tap and presentation options can lapse across sleep/wake.
     /// Re-arm and re-assert if still locked.
     private func handleWake() {
+        proximity?.rearm()
         guard machine.state == .locked else { return }
         rearmInputBlocking(afterAuth: false)
         kiosk.reassert()

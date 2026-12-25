@@ -18,6 +18,8 @@ DMG="${ROOT}/${APP_NAME}.dmg"
 # component and the app with the Developer ID, hardened runtime and the secure
 # timestamp notarization requires (bundle.sh signs inside-out; never --deep).
 echo "==> Assembling + signing app (Developer ID)"
+# Test builds may log signal readings (see bundle.sh); a published one never does.
+unset EXTRA_SWIFT_FLAGS
 RELEASE_BUILD=1 SIGN_IDENTITY="${DEVELOPER_ID}" SIGN_TIMESTAMP=1 "${ROOT}/bundle.sh"
 
 # Refuse to ship a weakened build: no dev-only entitlement, and a real Team ID
@@ -30,6 +32,10 @@ fi
 TEAM_ID="$(codesign -dvv "${APP}" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
 if [[ -z "${TEAM_ID}" || "${TEAM_ID}" == "not set" ]]; then
     echo "error: release build has no Team ID (not Developer ID–signed) — refusing to ship" >&2
+    exit 1
+fi
+if grep -aq "Library/Logs/LeaveMyMacAlone" "${APP}/Contents/MacOS/${APP_NAME}"; then
+    echo "error: release build writes a signal log — refusing to ship" >&2
     exit 1
 fi
 echo "Team ID: ${TEAM_ID}, library validation on"

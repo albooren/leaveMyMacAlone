@@ -33,12 +33,13 @@ final class UpdateController: NSObject, ObservableObject {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
     }
 
-    init(isLocked: @escaping () -> Bool) {
+    /// Tests pass `startUpdater: false`: Sparkle shows an alert when started outside an app.
+    init(isLocked: @escaping () -> Bool, startUpdater: Bool = true) {
         self.isLocked = isLocked
         self.automaticallyUpdates = true
         super.init()
         controller = SPUStandardUpdaterController(
-            startingUpdater: true, updaterDelegate: self, userDriverDelegate: self)
+            startingUpdater: startUpdater, updaterDelegate: self, userDriverDelegate: self)
         // Sparkle persists the user's choice; Info.plist only sets the default.
         automaticallyUpdates = updater.automaticallyChecksForUpdates
             && updater.automaticallyDownloadsUpdates

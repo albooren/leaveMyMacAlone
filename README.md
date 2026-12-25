@@ -36,17 +36,19 @@ The built-in lock is great for security, but it's not made for "I'm away, but my
 
 ## ✨ What it does
 
-- 🔒 **Lock in one click** — from the menu bar, or press **Control + Option + Command + L**.
+- 🔒 **Lock in one click** — from the menu bar, or press **Control + Option + Command + L** (or a shortcut you choose).
 - 🙅 **Nobody can use your Mac** — typing and clicking do nothing while it's locked.
 - 👆 **Only you can unlock it** — with Touch ID or your Mac password.
 - ⏳ **Your work keeps going** — downloads, exports and uploads run on while you're away.
 - 💬 **Leave a note** — "In a meeting", "At lunch", "Back soon" or your own words, plus when you'll be back.
 - 🌗 **Choose how dark** — from a light tint to fully black.
+- 🚶 **Lock when you walk away** *(experimental, off by default)* — pick your iPhone or another Bluetooth device you carry, and the Mac locks when it moves away.
 
 <details>
 <summary><b>All features</b></summary>
 
 - 📀 **Moving icon** — any emoji (searchable) or your own picture floats across the lock screen, like the old DVD screensaver.
+- 🔠 **Bigger text** — make the message and the clock up to four times larger, so they can be read from across the room.
 - 👀 **Live preview** — the menu shows a mini lock screen with your darkness, message and icon as you change them.
 - ⏸️ **Pauses music and video** when you lock, so nothing keeps playing at an empty desk (they don't restart by themselves). Want music to keep going? Turn off "Pause music and video".
 - ☕ **Stays awake** while locked (optional).
@@ -58,7 +60,7 @@ The built-in lock is great for security, but it's not made for "I'm away, but my
 </details>
 
 <p align="center">
-  <img src="docs/media/menu.png" width="280" alt="The menu: Lock Now, darkness, message, moving icon and while-locked options">
+  <img src="docs/media/menu.png" width="560" alt="The menu: a preview of the lock screen, Lock Now, and every setting with its current value">
 </p>
 
 ## 📦 Install
@@ -77,14 +79,19 @@ The built-in lock is great for security, but it's not made for "I'm away, but my
 |---|---|
 | **Lock** | Click the shield in the menu bar → **Lock Now**, or press **Control + Option + Command + L** |
 | **Unlock** | Click **Unlock** (or press Space / Enter), then use Touch ID or your password |
+| **Change the shortcut** | Shield menu → **Shortcut** → **Change**, then press the keys you want. Two-key left-hand options such as **Control + Esc** are one click away |
 | **Change how dark it is** | Shield menu → **Darkness** slider |
 | **Leave a message** | Shield menu → **Message** → pick one or write your own. Turn on **Return time** to show when you'll be back |
-| **Add a moving icon** | Shield menu → **Moving icon** → pick an emoji, ⋯ to search all emoji, or 🖼 for your own picture |
-| **Change what happens while locked** | Shield menu → **While locked** switches (pause music, keep awake, intruder photo, auto-update) |
-| **Quit** | Shield menu → power button |
+| **Make the message or clock bigger** | Shield menu → **Message** → **Message size** and **Clock size** |
+| **Add a moving icon** | Shield menu → **Moving icon** → **Emoji** or **Image**; the sliders set its size and speed |
+| **Lock when you walk away** | Shield menu → **When you walk away** → turn it on and pick your device → **Calibrate** while you sit as usual for a minute |
+| **Change what happens while locked** | Shield menu → **What happens while locked?** switches (pause music, keep awake, intruder photo) |
+| **Update the app** | Shield menu → **Updates** at the bottom left |
+| **Quit** | Shield menu → **Quit** at the bottom |
 
 ## ⚠️ Good to know
 
+- **Locking when you walk away is experimental.** Bluetooth signal strength is only a rough guide to distance: it can lock while you're at your desk, or lock late. Still lock the Mac yourself when you leave. It never unlocks the Mac for you.
 - **Closing a laptop's lid still puts it to sleep.** Keep the lid open (or use an external display and power).
 - **Holding the power button** always turns the Mac off — no app can block that.
 - **Logging out or restarting is blocked while locked.** Unlock first.
@@ -101,6 +108,7 @@ The built-in lock is great for security, but it's not made for "I'm away, but my
 - **Your password stays yours.** You type it into the app's own lock screen, and macOS checks it. The app never stores or sends it.
 - The only thing it fetches from the internet is the update check (once a day, from this GitHub page). Nothing about you or your Mac is sent.
   Turn off **Update automatically** and it never goes online unless you press **Check now**.
+- Bluetooth is used only if you turn on **When you walk away**. The app reads the signal strength of the device you picked and remembers which one it is, on your Mac only.
 - Intruder photos stay on your Mac only, in `Pictures/LeaveMyMacAlone`. They are never uploaded.
 - Under the hood it uses only standard macOS features (Touch ID / password check, input blocking, keep-awake)
   plus [Sparkle](https://sparkle-project.org) for signed updates — the code is all here to check.

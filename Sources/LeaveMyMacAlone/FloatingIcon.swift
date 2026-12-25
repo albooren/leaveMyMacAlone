@@ -9,11 +9,13 @@ enum FloatingIcon {
     case image(NSImage)
 }
 
+struct ImagePickError: Error { let pick: ImagePick }
+
 /// The user's own floating image. Imported once into Application Support
 /// (downscaled PNG), so the original can move or be deleted.
 enum FloatingImageStore {
     /// Longest edge in pixels: 2× the largest size it is drawn at.
-    private static let maxPixels = CGFloat(FloatingIconSize.large.lockScreenPoints * 2)
+    private static let maxPixels = CGFloat(FloatingIconSize.lockScreenPoints(FloatingIconSize.range.upperBound) * 2)
 
     static var url: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -25,28 +27,23 @@ enum FloatingImageStore {
         NSImage(contentsOf: url)
     }
 
-    /// Asks for an image file and imports it. Returns the chosen file's name,
-    /// or nil if the user cancelled or the file couldn't be read.
+    /// Asks for an image file and imports it. Returns the chosen file's name.
     @MainActor
-    static func chooseAndImport() -> String? {
+    static func chooseAndImport() -> Result<String, ImagePickError> {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        panel.message = NSLocalizedString("Kilit ekranında hareket edecek görseli seç",
+        panel.message = NSLocalizedString("Kilit ekranında hareket edecek resmi seç",
                                           comment: "Image picker message")
         NSApp.activate()
-        guard panel.runModal() == .OK, let source = panel.url else { return nil }
+        guard panel.runModal() == .OK, let source = panel.url else { return .failure(.init(pick: .cancelled)) }
         do {
             try importImage(from: source)
-            return source.lastPathComponent
+            return .success(source.lastPathComponent)
         } catch {
-            let alert = NSAlert()
-            alert.messageText = NSLocalizedString("Görsel eklenemedi", comment: "Image import failed title")
-            alert.informativeText = NSLocalizedString("Bu dosya okunamadı. PNG, JPEG veya HEIC bir görsel dene.",
-                                                      comment: "Image import failed body")
-            alert.runModal()
-            return nil
+            NSLog("FloatingImageStore: import failed: \(error)")
+            return .failure(.init(pick: .failed))
         }
     }
 
@@ -151,6 +148,11 @@ struct BouncingIconView: View {
     /// Points per second along x; y moves at ~0.73× so the path wanders.
     let speed: CGFloat
 
+    private struct Motion: Equatable {
+        let speed: CGFloat
+        let travel: CGSize
+    }
+
     @State private var start = Date()
     @State private var phase = (x: Double.random(in: 0...2000), y: Double.random(in: 0...2000))
 
@@ -158,19 +160,31 @@ struct BouncingIconView: View {
         if let content = BouncingIconContent(icon: icon, box: size) {
             GeometryReader { proxy in
                 // 30 fps is visually smooth for this and halves the cost of a lock
-                // screen that may stay up for hours.
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+                // screen that may stay up for hours. A fast icon would visibly jump.
+                let travel = CGSize(width: proxy.size.width - content.size.width,
+                                    height: proxy.size.height - content.size.height)
+                TimelineView(.animation(minimumInterval: speed > 200 ? 1.0 / 60.0 : 1.0 / 30.0)) { context in
                     let t = context.date.timeIntervalSince(start)
                     let x = BounceMath.position(elapsed: t, speed: speed,
-                                                travel: proxy.size.width - content.size.width,
+                                                travel: travel.width,
                                                 phase: phase.x)
                     let y = BounceMath.position(elapsed: t, speed: speed * 0.73,
-                                                travel: proxy.size.height - content.size.height,
+                                                travel: travel.height,
                                                 phase: phase.y)
                     Image(nsImage: content.image)
                         .resizable()
                         .frame(width: content.size.width, height: content.size.height)
                         .position(x: x + content.size.width / 2, y: y + content.size.height / 2)
+                }
+                // Changed while it moves (the menu's sliders): carry on from here, don't jump.
+                .onChange(of: Motion(speed: speed, travel: travel)) { old, new in
+                    let now = Date()
+                    let t = now.timeIntervalSince(start)
+                    phase = (BounceMath.rebasedPhase(elapsed: t, speed: old.speed, phase: phase.x,
+                                                     travel: old.travel.width, newTravel: new.travel.width),
+                             BounceMath.rebasedPhase(elapsed: t, speed: old.speed * 0.73, phase: phase.y,
+                                                     travel: old.travel.height, newTravel: new.travel.height))
+                    start = now
                 }
             }
             // Reach the very top on notched displays too: the shield covers the

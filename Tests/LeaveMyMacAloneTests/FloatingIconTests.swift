@@ -1,4 +1,5 @@
 import XCTest
+@testable import LeaveMyMacAlone
 @testable import LeaveMyMacAloneCore
 
 final class BounceMathTests: XCTestCase {
@@ -136,23 +137,91 @@ final class EmojiCatalogTests: XCTestCase {
     }
 }
 
-final class FloatingIconSizeTests: XCTestCase {
-    func testSizesGrowInOrder() {
-        let points = FloatingIconSize.allCases.map(\.lockScreenPoints)
-        XCTAssertEqual(points, points.sorted())
-        XCTAssertEqual(FloatingIconSize.allCases.count, 3)
+final class BounceContinuityTests: XCTestCase {
+    /// Dragging a slider must not make the icon jump.
+    func testChangingTheSpeedKeepsThePlaceAndDirection() {
+        for elapsed in [0.0, 1.3, 2.9, 7.7, 40] {
+            let phase = BounceMath.rebasedPhase(elapsed: elapsed, speed: 130, phase: 411, travel: 300, newTravel: 300)
+            let before = BounceMath.position(elapsed: elapsed, speed: 130, travel: 300, phase: 411)
+            XCTAssertEqual(BounceMath.position(elapsed: 0, speed: 390, travel: 300, phase: phase), before, accuracy: 0.001)
+            let ahead = BounceMath.position(elapsed: elapsed + 0.01, speed: 130, travel: 300, phase: 411)
+            XCTAssertEqual(BounceMath.position(elapsed: 0.01, speed: 130, travel: 300, phase: phase), ahead, accuracy: 0.001)
+        }
     }
 
-    func testSizesAreLargeEnoughToNotice() {
-        XCTAssertEqual(FloatingIconSize.small.lockScreenPoints, 104)
-        XCTAssertEqual(FloatingIconSize.medium.lockScreenPoints, 144)
-        XCTAssertEqual(FloatingIconSize.large.lockScreenPoints, 200)
+    /// A bigger icon has less room: it stays at the same share of the way across.
+    func testChangingTheSizeKeepsTheShareOfTheWay() {
+        let phase = BounceMath.rebasedPhase(elapsed: 5, speed: 130, phase: 411, travel: 300, newTravel: 200)
+        let before = BounceMath.position(elapsed: 5, speed: 130, travel: 300, phase: 411)
+        XCTAssertEqual(BounceMath.position(elapsed: 0, speed: 130, travel: 200, phase: phase), before * 2 / 3, accuracy: 0.001)
+    }
+
+    func testNoRoomToMove() {
+        XCTAssertEqual(BounceMath.rebasedPhase(elapsed: 5, speed: 130, phase: 411, travel: 0, newTravel: 200), 0)
+        XCTAssertEqual(BounceMath.rebasedPhase(elapsed: 5, speed: 130, phase: 411, travel: 300, newTravel: 0), 0)
+    }
+}
+
+final class FloatingIconScaleTests: XCTestCase {
+    func testHundredPercentIsTheUsualSizeAndSpeed() {
+        XCTAssertEqual(FloatingIconSize.lockScreenPoints(100), 288)
+        XCTAssertEqual(FloatingIconSize.lockScreenPoints(175), 504)
+        XCTAssertEqual(FloatingIconSpeed.lockScreenPointsPerSecond(100), 130)
+        XCTAssertEqual(FloatingIconSpeed.lockScreenPointsPerSecond(300), 390)
+    }
+
+    func testValuesStayInRangeInStepsOfFive() {
+        XCTAssertEqual(FloatingIconSize.clamp(0), 35)
+        XCTAssertEqual(FloatingIconSize.clamp(999), 175)
+        XCTAssertEqual(FloatingIconSize.clamp(98), 100)
+        XCTAssertEqual(FloatingIconSpeed.clamp(0), 25)
+        XCTAssertEqual(FloatingIconSpeed.clamp(999), 300)
+        XCTAssertEqual(FloatingIconSpeed.clamp(142), 140)
     }
 
     func testPreviewIsAScaledDownLockScreen() {
-        for size in FloatingIconSize.allCases {
-            XCTAssertLessThan(size.previewPoints, size.lockScreenPoints)
-            XCTAssertGreaterThanOrEqual(size.previewPoints, 12)
+        for percent in [35, 100, 175] {
+            XCTAssertLessThan(FloatingIconSize.previewPoints(percent), FloatingIconSize.lockScreenPoints(percent))
+            XCTAssertGreaterThanOrEqual(FloatingIconSize.previewPoints(percent), 12)
         }
+    }
+}
+
+@MainActor
+final class FloatingIconSettingsTests: XCTestCase {
+    func testSizeAndSpeedAreRemembered() {
+        let defaults = InMemoryDefaults()
+        let store = AppSettingsStore(defaults: defaults)
+        XCTAssertEqual(store.floatingSize, 100)
+        XCTAssertEqual(store.floatingSpeed, 100)
+        store.floatingSize = 140
+        store.floatingSpeed = 200
+        let again = AppSettingsStore(defaults: defaults)
+        XCTAssertEqual(again.floatingSize, 140)
+        XCTAssertEqual(again.floatingSpeed, 200)
+    }
+
+    /// Up to 1.4.0 the size was one of three names.
+    func testSizeFromAnOlderVersionIsKept() {
+        for (name, percent) in [("small", 70), ("medium", 100), ("large", 140), ("nonsense", 100)] {
+            let defaults = InMemoryDefaults()
+            defaults.set(name, forKey: "floatingIconSize")
+            XCTAssertEqual(AppSettingsStore(defaults: defaults).floatingSize, percent, name)
+        }
+    }
+
+    /// Opening the picture tab without a picture must not take the current icon away.
+    func testTabsChangeTheIconOnlyWhenThereIsOneToShow() {
+        XCTAssertEqual(IconPage.kind(for: .image, hasImage: false, current: .emoji), .emoji)
+        XCTAssertEqual(IconPage.kind(for: .image, hasImage: true, current: .emoji), .image)
+        XCTAssertEqual(IconPage.kind(for: .emoji, hasImage: false, current: .none), .emoji)
+        XCTAssertEqual(IconPage.kind(for: .none, hasImage: true, current: .image), .none)
+    }
+
+    func testChosenEmojiComesFirstAndNothingRepeats() {
+        let list = IconPage.emojis(first: "🧠")
+        XCTAssertEqual(Array(list.prefix(3)), ["🧠", "☕", "🍔"])
+        XCTAssertEqual(Set(list).count, list.count)
+        XCTAssertEqual(Set(list), Set(EmojiCatalog.all).union(IconPage.presetEmojis))
     }
 }
