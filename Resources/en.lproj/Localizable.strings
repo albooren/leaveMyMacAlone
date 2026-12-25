@@ -172,4 +172,6 @@
 "Mac'e dokunulmuyorsa daha erken kilitler." = "Locks sooner if nobody is using the Mac.";
 "Bu kadar kısa sürede, sen masada yazarken de kilitleyebilir." = "This short, it may lock while you’re typing at your desk.";
 "%lld sn" = "%lld s";
+"Anında" = "Instant";
+"Mac'e 5 sn dokunulmazsa kilitler. Ekrandan okurken de kilitleyebilir." = "Locks after 5 s without input. May also lock while you’re reading.";
 "Leave My Mac Alone, dikkat gerekiyor" = "Leave My Mac Alone, needs attention";

@@ -177,8 +177,16 @@ private struct LockDelayCard: View {
         proximity.setLockDelay(LockDelay.steps[step + by])
     }
 
+    private var isInstant: Bool { store.proximityLockDelay == LockDelay.instant }
+
+    private var value: LocalizedStringKey {
+        if isInstant { return "Anında" }
+        return "\(store.proximityLockDelay) sn"
+    }
+
     /// Up to ten seconds there is no room to wait for typing to stop.
     private var explanation: LocalizedStringKey {
+        if isInstant { return "Mac'e 5 sn dokunulmazsa kilitler. Ekrandan okurken de kilitleyebilir." }
         if store.proximityLockDelay <= 10 { return "Bu kadar kısa sürede, sen masada yazarken de kilitleyebilir." }
         return "Mac'e dokunulmuyorsa daha erken kilitler."
     }
@@ -195,9 +203,9 @@ private struct LockDelayCard: View {
             Spacer(minLength: 4)
             StepButton(systemImage: "minus", label: "Daha erken") { move(-1) }
                 .disabled(step == 0)
-            Text("\(store.proximityLockDelay) sn")
+            Text(value)
                 .font(.system(size: 14, weight: .semibold)).monospacedDigit()
-                .frame(width: 44)
+                .frame(width: 52)
             StepButton(systemImage: "plus", label: "Daha geç") { move(1) }
                 .disabled(step == LockDelay.steps.count - 1)
         }

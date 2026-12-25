@@ -10,21 +10,40 @@ public enum SignalSource: Sendable { case connection, advertisement }
 public struct ProximityPolicy: Sendable {
     public enum State: Equatable, Sendable { case waiting, near, leaving, away }
 
-    public static let windowSize = 5
     public static let minSamples = 3
     public static let sampleLifetime = 10.0
-    /// The signal must stay weak this long (less if the owner chose a shorter limit).
-    public static let weakSeconds = 8.0
     /// No reading at all for this long counts as gone. An iPhone drops its link about once
     /// a minute and is back within seconds, so this has to be well above that.
     public static let silenceSeconds = 30.0
-    /// Input newer than this means somebody is at the desk.
-    public static let recentInputSeconds = 10.0
+
+    /// How the chosen limit is spent.
+    private struct Timing {
+        /// Readings the median is taken from; fewer react sooner and err more often.
+        let window: Int
+        /// The signal must stay weak this long.
+        let weakWait: Double
+        /// Input newer than this means somebody is at the desk.
+        let recentInput: Double
+        /// The longest that input can hold the lock off.
+        let maxDeferral: Double
+
+        init(lockWithin: Int) {
+            if lockWithin == LockDelay.instant {
+                (window, weakWait, recentInput, maxDeferral) = (3, 0, 5, 15)
+            } else {
+                let limit = Double(lockWithin)
+                window = 5
+                weakWait = min(8, limit)
+                recentInput = 10
+                maxDeferral = limit - weakWait
+            }
+        }
+    }
 
     public private(set) var state: State = .waiting
     public let threshold: Int
     public let nearMargin: Int
-    /// Seconds from the signal turning weak to the lock, at most.
+    /// Seconds from the signal turning weak to the lock, at most (a LockDelay step).
     public let lockWithin: Int
 
     private var samples: [(rssi: Int, time: Double)] = []
@@ -32,19 +51,20 @@ public struct ProximityPolicy: Sendable {
     private var lastSampleAt = 0.0
     private var leavingSince = 0.0
 
-    private var weakWait: Double { min(Self.weakSeconds, Double(lockWithin)) }
+    private let timing: Timing
 
     public init(threshold: Int, nearMargin: Int, lockWithin: Int = LockDelay.defaultValue) {
         self.threshold = threshold
         self.nearMargin = nearMargin
         self.lockWithin = lockWithin
+        timing = Timing(lockWithin: lockWithin)
     }
 
     public mutating func sample(_ rssi: Int, source: SignalSource, now: Double) {
         guard rssi < 0 else { return } // 127 = "unavailable"
         if source != self.source { samples = [] }
         self.source = source
-        samples = Array((samples + [(rssi, now)]).suffix(Self.windowSize))
+        samples = Array((samples + [(rssi, now)]).suffix(timing.window))
         lastSampleAt = now
         guard let level = smoothed(now: now) else { return }
         switch state {
@@ -65,11 +85,11 @@ public struct ProximityPolicy: Sendable {
         switch state {
         case .waiting, .away: return false
         case .near: due = lastSampleAt + Self.silenceSeconds
-        case .leaving: due = leavingSince + weakWait
+        case .leaving: due = leavingSince + timing.weakWait
         }
         guard now >= due else { return false }
         // Input can hold the lock off, but only until the owner's limit.
-        if idleSeconds < Self.recentInputSeconds, now < due + Double(lockWithin) - weakWait { return false }
+        if idleSeconds < timing.recentInput, now < due + timing.maxDeferral { return false }
         state = .away
         return true
     }
@@ -95,7 +115,9 @@ public struct ProximityPolicy: Sendable {
 
 /// The choices for "lock within", in seconds.
 public enum LockDelay {
-    public static let steps = Array(stride(from: 5, through: 60, by: 5))
+    /// Lock on the first believable sign: quicker, but less sure.
+    public static let instant = 0
+    public static let steps = Array(stride(from: instant, through: 60, by: 5))
     public static let defaultValue = 30
 
     /// The nearest choice.

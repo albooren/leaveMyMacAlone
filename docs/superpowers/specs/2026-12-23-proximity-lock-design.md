@@ -16,7 +16,8 @@ Aşağıdaki sayılar metnin geri kalanındakilerin yerine geçer.
   10 dB'lik geçme koşulu sağlanmadı. Kullanıcı yine de uygulama içinde denemek istedi.
 - Sinyal tek başına yetmediği için kilit, 8 sn zayıf sinyalin yanında **10 sn klavye/fare
   sessizliği** ister. En geç kilitleme süresi seçilebilir: 5–60 sn, 5'er artar, varsayılan 30
-  (kullanıcı kararı). Sinyal tamamen kesilirse 30 sn'lik bekleme bu ayardan etkilenmez.
+  (kullanıcı kararı). "Anında" seçeneği 3 okumayla ve ek bekleme olmadan karar verir, 5 sn
+  girdi sessizliği ister, girdi sürerse en geç 15 sn'de kilitler. Sinyal tamamen kesilirse 30 sn'lik bekleme bu ayardan etkilenmez.
 - Yürüyerek ayar 7 dB farkı kabul eder ve 15 + 15 + 15 sn sürer. Eşik aralığı −90…−40,
   varsayılan −65; elle ayarda pay 3 dB.
 - Bu değerlerle kaydın tekrarı (−59): 6 kalkışın 5'i 14–20 sn'de, masada 0 yanlış kilit.

@@ -488,7 +488,10 @@ if scenario == "proximity-lock" {
     // The scripted device leaves within seconds; if someone is typing on this Mac the lock
     // waits up to 30 seconds more.
     check(openMenu() && waitUntil(3) { menuPanelOpen() }, "the panel is open when the device leaves")
-    check(waitUntil(38) { !shieldBounds(pid).isEmpty }, "the Mac locks by itself")
+    let locksItself = waitUntil(38) { !shieldBounds(pid).isEmpty }
+    // The owner may be using this Mac: a click in the test copy's panel starts it over.
+    if !locksItself { log("panel shows: \(allText(of: axApp(pid)))") }
+    check(locksItself, "the Mac locks by itself")
 }
 
 guard ["custom-shortcut", "proximity-lock"].contains(scenario) || lockThroughMenu() else {

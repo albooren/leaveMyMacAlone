@@ -103,7 +103,7 @@ final class ProximityPolicyTests: XCTestCase {
 
     /// The chosen time is a hard limit, typing or not; an empty desk never waits longer for it.
     func testLocksWithinTheChosenTime() {
-        for limit in LockDelay.steps {
+        for limit in LockDelay.steps where limit != LockDelay.instant {
             var (p, since) = leaving(lockWithin: limit)
             XCTAssertFalse(p.tick(now: since + Double(limit) - 0.1, idleSeconds: 0), "\(limit)")
             XCTAssertTrue(p.tick(now: since + Double(limit), idleSeconds: 0), "\(limit)")
@@ -112,16 +112,42 @@ final class ProximityPolicyTests: XCTestCase {
         }
     }
 
+    private func instantPolicy() -> ProximityPolicy {
+        ProximityPolicy(threshold: -75, nearMargin: 6, lockWithin: LockDelay.instant)
+    }
+
+    /// Two weak readings out of three are enough, and there is no wait after them.
+    func testInstantLocksOnTheSecondWeakReading() {
+        var p = instantPolicy()
+        let t = feed(&p, -60, from: 0)
+        p.sample(-90, source: .connection, now: t + 2)
+        XCTAssertFalse(p.tick(now: t + 2, idleSeconds: away), "one bad reading is noise")
+        p.sample(-90, source: .connection, now: t + 4)
+        XCTAssertTrue(p.tick(now: t + 4, idleSeconds: 5))
+    }
+
+    /// Typing or moving the mouse holds it off, but not for a stranger who keeps at it.
+    func testInstantWaitsForInputToStopAtMostFifteenSeconds() {
+        var (p, since) = leaving(lockWithin: LockDelay.instant)
+        XCTAssertFalse(p.tick(now: since, idleSeconds: 4.9))
+        XCTAssertFalse(p.tick(now: since + 14.9, idleSeconds: 0))
+        XCTAssertTrue(p.tick(now: since + 15, idleSeconds: 0))
+    }
+
     /// An iPhone is silent for up to nine seconds about once a minute.
     func testAShortLimitDoesNotTurnABriefSilenceIntoALock() {
         var p = ProximityPolicy(threshold: -75, nearMargin: 6, lockWithin: 5)
         let t = feed(&p, -60, from: 0)
         XCTAssertFalse(p.tick(now: t + 29, idleSeconds: away))
         XCTAssertTrue(p.tick(now: t + 30, idleSeconds: 0))
+        var instant = instantPolicy()
+        feed(&instant, -60, from: 0)
+        XCTAssertFalse(instant.tick(now: t + 29, idleSeconds: away))
     }
 
     func testLockDelaySteps() {
-        XCTAssertEqual(LockDelay.steps, [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60])
+        XCTAssertEqual(LockDelay.steps, [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60])
+        XCTAssertEqual(LockDelay.clamp(-4), LockDelay.instant)
         XCTAssertEqual(LockDelay.clamp(3), 5)
         XCTAssertEqual(LockDelay.clamp(13), 15)
         XCTAssertEqual(LockDelay.clamp(500), 60)
