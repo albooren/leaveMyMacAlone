@@ -41,7 +41,44 @@ struct MessagePage: View {
                 }
             }
             .modifier(PanelCard())
+
+            VStack(alignment: .leading, spacing: 8) {
+                TextSizeRow(title: "Mesaj boyutu", percent: $store.messageTextSize)
+                    .disabled(store.awayStatus() == nil)
+                Divider()
+                TextSizeRow(title: "Saat boyutu", percent: $store.clockTextSize)
+            }
+            .modifier(PanelCard())
         }
+    }
+}
+
+/// "− %150 +": how big one of the lock screen's texts is.
+private struct TextSizeRow: View {
+    let title: LocalizedStringKey
+    @Binding var percent: Int
+    @Environment(\.isEnabled) private var isEnabled
+
+    private var step: Int { LockTextSize.steps.firstIndex(of: percent) ?? 0 }
+
+    private func move(_ by: Int) {
+        guard LockTextSize.steps.indices.contains(step + by) else { return }
+        percent = LockTextSize.steps[step + by]
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title).font(.system(size: 13, weight: .semibold))
+            Spacer(minLength: 4)
+            StepButton(systemImage: "minus", label: "Küçült") { move(-1) }
+                .disabled(step == 0)
+            Text(Double(percent) / 100, format: .percent)
+                .font(.system(size: 14, weight: .semibold)).monospacedDigit()
+                .frame(width: 52)
+            StepButton(systemImage: "plus", label: "Büyüt") { move(1) }
+                .disabled(step == LockTextSize.steps.count - 1)
+        }
+        .opacity(isEnabled ? 1 : 0.45)
     }
 }
 

@@ -38,21 +38,27 @@ struct MiniLockPreview: View {
                     .opacity(0.8)
                 if let headline = status?.headline {
                     headlineText(headline)
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.system(size: 17 * growth(store.messageTextSize), weight: .semibold))
                         .lineLimit(1)
+                        .minimumScaleFactor(0.5)
                 }
                 if let returnTime = status?.returnTime {
                     Text("Dönüş: \(Text(returnTime, style: .time))")
-                        .font(.system(size: 10))
+                        .font(.system(size: 10 * growth(store.messageTextSize)))
                         .opacity(0.85)
                 }
                 Text(context.date, style: .time)
-                    .font(.system(size: 16, weight: .medium, design: .rounded))
+                    .font(.system(size: 16 * growth(store.clockTextSize), weight: .medium, design: .rounded))
                     .padding(.top, 2)
             }
             .foregroundStyle(.white)
-            .padding(.horizontal, 30)
+            .padding(.horizontal, 20)
         }
+    }
+
+    /// The preview's texts are larger than to scale, to stay readable, so they grow less.
+    private func growth(_ percent: Int) -> Double {
+        1 + (Double(percent) / 100 - 1) * 0.25
     }
 
     private var previewIcon: FloatingIcon? {

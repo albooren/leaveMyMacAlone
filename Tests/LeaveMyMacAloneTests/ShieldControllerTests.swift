@@ -28,6 +28,7 @@ final class ShieldControllerTests: XCTestCase {
 
     private func show(_ shield: ShieldController) {
         shield.show(opacity: 0, away: nil, floating: nil, floatingSize: .medium,
+                    messageTextSize: 100, clockTextSize: 100,
                     onInteract: {}, onUnlock: {})
     }
 

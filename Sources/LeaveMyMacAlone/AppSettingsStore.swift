@@ -14,6 +14,8 @@ final class AppSettingsStore: ObservableObject {
     static let awayCustomTextKey = "awayCustomText"
     static let awayReturnMinutesKey = "awayReturnMinutes"
     static let awayReturnEnabledKey = "awayReturnEnabled"
+    static let messageTextSizeKey = "messageTextSize"
+    static let clockTextSizeKey = "clockTextSize"
     static let floatingKindKey = "floatingIconKind"
     static let floatingEmojiKey = "floatingEmoji"
     static let floatingImageNameKey = "floatingImageName"
@@ -117,6 +119,11 @@ final class AppSettingsStore: ObservableObject {
         awayReturnEnabled = storedEnabled ?? (storedMinutes > 0)
         awayReturnMinutes = storedMinutes > 0 ? storedMinutes : ReturnTimeSteps.defaultMinutes
 
+        let storedMessageSize = defaults.object(forKey: Self.messageTextSizeKey) as? Int
+        messageTextSize = LockTextSize.clamp(storedMessageSize ?? LockTextSize.defaultValue)
+        let storedClockSize = defaults.object(forKey: Self.clockTextSizeKey) as? Int
+        clockTextSize = LockTextSize.clamp(storedClockSize ?? LockTextSize.defaultValue)
+
         let storedKind = defaults.string(forKey: Self.floatingKindKey)
         floatingKind = storedKind.flatMap(FloatingIconKind.init(rawValue:)) ?? .none
         floatingEmoji = defaults.string(forKey: Self.floatingEmojiKey) ?? "☕"
@@ -137,6 +144,16 @@ final class AppSettingsStore: ObservableObject {
         proximityNearMargin = ProximityThreshold.clampMargin(storedMargin ?? ProximityThreshold.defaultMargin)
         let storedDelay = defaults.object(forKey: Self.proximityLockDelayKey) as? Int
         proximityLockDelay = LockDelay.clamp(storedDelay ?? LockDelay.defaultValue)
+    }
+
+    /// Size of the message and return time on the lock screen (a LockTextSize step).
+    @Published var messageTextSize: Int {
+        didSet { defaults.set(messageTextSize, forKey: Self.messageTextSizeKey) }
+    }
+
+    /// Size of the lock screen's clock (a LockTextSize step).
+    @Published var clockTextSize: Int {
+        didSet { defaults.set(clockTextSize, forKey: Self.clockTextSizeKey) }
     }
 
     /// Lock when the chosen device moves away. Default off; Bluetooth is untouched while off.

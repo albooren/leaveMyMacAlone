@@ -63,6 +63,9 @@ final class OverlayModel: ObservableObject {
     // Icon drifting DVD-style across the shield; nil = none.
     @Published var floating: FloatingIcon?
     @Published var floatingSize: FloatingIconSize = .medium
+    // LockTextSize steps.
+    @Published var messageTextSize = LockTextSize.defaultValue
+    @Published var clockTextSize = LockTextSize.defaultValue
     // The Touch ID / password panel; nil = the plain unlock button.
     @Published var auth: AuthPanelState?
 
@@ -100,18 +103,23 @@ struct GlassButtonStyle: ButtonStyle {
 // The owner's status line(s) under "Kilitli": a headline and/or a return time.
 private struct AwayStatusView: View {
     let status: AwayStatus
+    /// Multiplies the original font sizes.
+    let factor: Double
+    let maxWidth: CGFloat
 
     var body: some View {
         VStack(spacing: 4) {
             if let headline = status.headline {
                 headlineText(headline)
-                    .font(.title2.weight(.semibold))
+                    .font(.system(size: 17 * factor, weight: .semibold))
                     .multilineTextAlignment(.center)
-                    .frame(maxWidth: 520)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.3)
+                    .frame(maxWidth: maxWidth)
             }
             if let returnTime = status.returnTime {
                 Text("Dönüş: \(Text(returnTime, style: .time))")
-                    .font(.headline)
+                    .font(.system(size: 13 * factor, weight: .bold))
                     .foregroundStyle(.white.opacity(0.85))
             }
         }
@@ -150,6 +158,88 @@ extension AwayPreset {
     }
 }
 
+/// Everything readable on the shield: the lock, the owner's message, the clock and the way out.
+struct LockContent: View {
+    @ObservedObject var model: OverlayModel
+    let displayID: CGDirectDisplayID
+    let screen: CGSize
+    let onUnlock: () -> Void
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: model.unlocking ? "lock.open.fill" : "lock.fill")
+                .font(.system(size: 48, weight: .semibold))
+                // Morphs the closed lock into an open one on a successful unlock.
+                .contentTransition(.symbolEffect(.replace))
+                // Shake + grow whenever shakeToken changes, to underline that
+                // it is still locked and the button is the way out.
+                .keyframeAnimator(initialValue: LockShake(), trigger: model.shakeToken) { view, value in
+                    view.scaleEffect(value.scale).offset(x: value.x)
+                } keyframes: { _ in
+                    KeyframeTrack(\.x) {
+                        SpringKeyframe(-14, duration: 0.07)
+                        SpringKeyframe(12, duration: 0.07)
+                        SpringKeyframe(-9, duration: 0.07)
+                        SpringKeyframe(7, duration: 0.07)
+                        SpringKeyframe(0, duration: 0.08)
+                    }
+                    KeyframeTrack(\.scale) {
+                        CubicKeyframe(1.3, duration: 0.16)
+                        CubicKeyframe(1.0, duration: 0.20)
+                    }
+                }
+
+            Text(statusText)
+                .font(.title3.weight(.medium))
+
+            if let away = model.away, !model.unlocking {
+                AwayStatusView(status: away, factor: messageFactor,
+                               maxWidth: min(520 * messageFactor, screen.width * 0.9))
+            }
+
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                Text(context.date, style: .time)
+                    .font(.system(size: 30 * clockFactor, weight: .medium, design: .rounded))
+                    .monospacedDigit()
+            }
+
+            // Explicit unlock affordance under the clock. It opens the Touch ID /
+            // password panel right here in the shield; with several displays the
+            // panel appears on one and the others just stay covered.
+            if let auth = model.auth {
+                if auth.displayID == displayID {
+                    AuthPanelView(state: auth)
+                        .padding(.top, 10)
+                }
+            } else {
+                Button(action: onUnlock) {
+                    Label("Kilidi Aç", systemImage: "lock.open.fill")
+                }
+                .buttonStyle(GlassButtonStyle())
+                .padding(.top, 10)
+                // Recede the button as the lock opens; it has no role during the
+                // exit flourish.
+                .opacity(model.unlocking ? 0 : 1)
+                .disabled(model.unlocking)
+            }
+        }
+    }
+
+    private var messageFactor: Double { factor(model.messageTextSize) }
+    private var clockFactor: Double { factor(model.clockTextSize) }
+
+    private func factor(_ percent: Int) -> Double {
+        LockTextSize.factor(percent, screenHeight: screen.height,
+                            authenticating: model.auth?.displayID == displayID)
+    }
+
+    // Ternary of two string literals would be inferred as a (verbatim, non-
+    // localized) String; typing it as LocalizedStringKey keeps it localizable.
+    private var statusText: LocalizedStringKey {
+        model.unlocking ? "Açılıyor…" : "Kilitli"
+    }
+}
+
 // SwiftUI overlay: an adjustable dark tint plus a lock badge, live clock and an
 // unlock button. Animates in on lock and out on unlock, driven by OverlayModel.
 struct OverlayView: View {
@@ -168,61 +258,9 @@ struct OverlayView: View {
                     .transition(.opacity)
             }
 
-            VStack(spacing: 14) {
-                Image(systemName: model.unlocking ? "lock.open.fill" : "lock.fill")
-                    .font(.system(size: 48, weight: .semibold))
-                    // Morphs the closed lock into an open one on a successful unlock.
-                    .contentTransition(.symbolEffect(.replace))
-                    // Shake + grow whenever shakeToken changes, to underline that
-                    // it is still locked and the button is the way out.
-                    .keyframeAnimator(initialValue: LockShake(), trigger: model.shakeToken) { view, value in
-                        view.scaleEffect(value.scale).offset(x: value.x)
-                    } keyframes: { _ in
-                        KeyframeTrack(\.x) {
-                            SpringKeyframe(-14, duration: 0.07)
-                            SpringKeyframe(12, duration: 0.07)
-                            SpringKeyframe(-9, duration: 0.07)
-                            SpringKeyframe(7, duration: 0.07)
-                            SpringKeyframe(0, duration: 0.08)
-                        }
-                        KeyframeTrack(\.scale) {
-                            CubicKeyframe(1.3, duration: 0.16)
-                            CubicKeyframe(1.0, duration: 0.20)
-                        }
-                    }
-
-                Text(statusText)
-                    .font(.title3.weight(.medium))
-
-                if let away = model.away, !model.unlocking {
-                    AwayStatusView(status: away)
-                }
-
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    Text(context.date, style: .time)
-                        .font(.system(size: 30, weight: .medium, design: .rounded))
-                        .monospacedDigit()
-                }
-
-                // Explicit unlock affordance under the clock. It opens the Touch ID /
-                // password panel right here in the shield; with several displays the
-                // panel appears on one and the others just stay covered.
-                if let auth = model.auth {
-                    if auth.displayID == displayID {
-                        AuthPanelView(state: auth)
-                            .padding(.top, 10)
-                    }
-                } else {
-                    Button(action: onUnlock) {
-                        Label("Kilidi Aç", systemImage: "lock.open.fill")
-                    }
-                    .buttonStyle(GlassButtonStyle())
-                    .padding(.top, 10)
-                    // Recede the button as the lock opens; it has no role during the
-                    // exit flourish.
-                    .opacity(model.unlocking ? 0 : 1)
-                    .disabled(model.unlocking)
-                }
+            GeometryReader { space in
+                LockContent(model: model, displayID: displayID, screen: space.size, onUnlock: onUnlock)
+                    .frame(width: space.size.width, height: space.size.height)
             }
             .foregroundStyle(.white)
             .shadow(color: .black.opacity(0.6), radius: 6)
@@ -232,12 +270,6 @@ struct OverlayView: View {
         }
         // Non-zero hit area so the window registers clicks at any opacity.
         .contentShape(Rectangle())
-    }
-
-    // Ternary of two string literals would be inferred as a (verbatim, non-
-    // localized) String; typing it as LocalizedStringKey keeps it localizable.
-    private var statusText: LocalizedStringKey {
-        model.unlocking ? "Açılıyor…" : "Kilitli"
     }
 
     // 0.85 settling in on lock · 1.0 at rest · 1.12 lifting away on unlock.
@@ -290,6 +322,8 @@ final class ShieldController {
               away: AwayStatus?,
               floating: FloatingIcon?,
               floatingSize: FloatingIconSize,
+              messageTextSize: Int,
+              clockTextSize: Int,
               onInteract: @escaping () -> Void,
               onUnlock: @escaping () -> Void) {
         // Abort any in-flight exit animation from a previous cycle.
@@ -306,6 +340,8 @@ final class ShieldController {
         model.away = away
         model.floating = floating
         model.floatingSize = floatingSize
+        model.messageTextSize = messageTextSize
+        model.clockTextSize = clockTextSize
         model.unlocking = false
         model.revealed = false
         isShown = true

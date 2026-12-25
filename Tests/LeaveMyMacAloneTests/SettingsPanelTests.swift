@@ -119,6 +119,12 @@ final class SettingsPanelTests: XCTestCase {
         assertFits("applied")
     }
 
+    func testMessagePageFitsWithoutScrolling() {
+        let page = NSHostingView(rootView: MessagePage(store: fullStore()).frame(width: SettingsView.pageWidth))
+        let backButton: CGFloat = 32
+        XCTAssertLessThanOrEqual(page.fittingSize.height, SettingsView.contentHeight - backButton)
+    }
+
     func testLeftColumnFits() {
         let column = NSHostingView(rootView: PanelSidebar(
             store: fullStore(), onLockNow: {}, onQuit: {}, onSliderEditing: { _ in }, onOpenUpdates: {}))
