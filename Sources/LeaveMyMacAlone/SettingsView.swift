@@ -287,6 +287,7 @@ struct HomePage: View {
                 Divider()
                 NavigationRow(systemImage: "figure.walk", title: "Masadan kalkınca", action: { onOpen(.proximity) }) {
                     HStack(spacing: 5) {
+                        ExperimentalBadge()
                         if store.proximityEnabled {
                             Circle().fill(proximity.status.color).frame(width: 7, height: 7)
                         }

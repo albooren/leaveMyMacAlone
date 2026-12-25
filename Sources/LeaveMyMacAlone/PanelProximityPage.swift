@@ -41,11 +41,17 @@ struct ProximityPage: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
                 SwitchRow(title: "Masadan kalkınca kilitle",
-                          subtitle: "Seçtiğin cihaz uzaklaşınca ve Mac'e dokunulmayınca kilitler. Kilidi yine sen açarsın.",
+                          subtitle: "Cihazın uzaklaşınca kilitler, kilidi sen açarsın.",
                           isOn: Binding(get: { store.proximityEnabled }, set: { onSetEnabled($0) }))
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "flask.fill").foregroundStyle(.orange)
+                    Text("**Deneysel:** Masandayken kilitleyebilir ya da geç kalabilir. Kalkarken yine de kendin kilitle.")
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.system(size: 11))
                 if proximity.availability == .denied { deniedNotice }
             }
             .modifier(PanelCard())
