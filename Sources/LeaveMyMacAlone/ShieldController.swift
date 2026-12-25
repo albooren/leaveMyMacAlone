@@ -10,6 +10,9 @@ import LeaveMyMacAloneCore
 final class KeyableWindow: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
+    // Locking closes our own dialogs (see engageLock). Should one still be open, it must not
+    // keep clicks and keys from the shield.
+    override var worksWhenModal: Bool { get { true } set {} }
 
     // A click on the shield OUTSIDE the controls. The mouse is not tapped, so clicks
     // always reach here: while locked it flashes the "still locked" feedback, and

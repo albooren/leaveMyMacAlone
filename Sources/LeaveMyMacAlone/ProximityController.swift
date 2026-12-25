@@ -58,6 +58,7 @@ final class ProximityController: ObservableObject {
     private let makeSensor: () -> any ProximitySensing
     private let now: () -> Double
     private let idleSeconds: () -> Double
+    private let hasAccessibility: () -> Bool
     private let ticksItself: Bool
 
     private var sensor: (any ProximitySensing)?
@@ -78,11 +79,13 @@ final class ProximityController: ObservableObject {
          makeSensor: @escaping () -> any ProximitySensing = { BluetoothProximitySensor() },
          now: @escaping () -> Double = { ProcessInfo.processInfo.systemUptime },
          idleSeconds: @escaping () -> Double = ProximityController.secondsSinceInput,
+         hasAccessibility: @escaping () -> Bool = InputBlocker.hasAccessibilityPermission,
          ticksItself: Bool = true) {
         self.store = store
         self.makeSensor = makeSensor
         self.now = now
         self.idleSeconds = idleSeconds
+        self.hasAccessibility = hasAccessibility
         self.ticksItself = ticksItself
         policy = Self.policy(from: store)
     }
@@ -132,6 +135,12 @@ final class ProximityController: ObservableObject {
     func setAdjusting(_ on: Bool) {
         adjusting = on
         if !on { rearm() }
+    }
+
+    /// The panel can close in the middle of a drag or a search.
+    func panelClosed() {
+        if picking { setPicking(false) }
+        if adjusting { setAdjusting(false) }
     }
 
     func commitThreshold(_ value: Int) {
@@ -260,6 +269,7 @@ final class ProximityController: ObservableObject {
     func tick() {
         showDeskCountdown()
         guard sensor != nil else { return }
+        if problem == .accessibilityMissing, hasAccessibility() { rearm() }
         let time = now()
         if picking { devices = deviceList.visible(now: time, includeUnnamed: showsUnnamed) }
         if calibration.isRunning {

@@ -25,6 +25,7 @@ final class ProximityControllerTests: XCTestCase {
     private var now = 1000.0
     private var idle = 60.0
     private var locks = 0
+    private var hasAccessibility = true
 
     private func makeController(enabled: Bool = true) -> ProximityController {
         store.proximityEnabled = enabled
@@ -34,7 +35,8 @@ final class ProximityControllerTests: XCTestCase {
         let controller = ProximityController(
             store: store,
             makeSensor: { let s = FakeSensor(); self.sensors.append(s); return s },
-            now: { self.now }, idleSeconds: { self.idle }, ticksItself: false)
+            now: { self.now }, idleSeconds: { self.idle },
+            hasAccessibility: { self.hasAccessibility }, ticksItself: false)
         controller.onShouldLock = { self.locks += 1 }
         controller.start()
         return controller
@@ -264,6 +266,46 @@ final class ProximityControllerTests: XCTestCase {
         XCTAssertEqual(locks, 1)
     }
 
+    func testAccessibilityWarningGoesAwayOnceItIsGranted() {
+        let c = makeController()
+        hasAccessibility = false
+        c.noteLockProblem(.accessibilityMissing)
+        c.tick()
+        XCTAssertEqual(c.status, .accessibilityMissing)
+        hasAccessibility = true
+        c.tick()
+        XCTAssertFalse(c.status.needsWarning)
+    }
+
+    /// The panel can close in the middle of a drag, and then nothing says the drag ended.
+    func testClosingThePanelEndsAnUnfinishedDrag() {
+        let c = makeController()
+        c.setAdjusting(true)
+        c.panelClosed()
+        run(c, 12, signal: -60)
+        run(c, 60, signal: -90)
+        XCTAssertEqual(locks, 1)
+    }
+
+    func testClosingThePanelStopsLookingForDevices() {
+        let c = makeController()
+        c.setPicking(true)
+        c.panelClosed()
+        XCTAssertFalse(sensors[0].discovering)
+    }
+
+    /// Closing it otherwise must not start the watch over: the device would have to be seen
+    /// near again before anything locks.
+    func testClosingThePanelWhileLeavingStillLocks() {
+        let c = makeController()
+        run(c, 12, signal: -60)
+        run(c, 8, signal: -90)
+        XCTAssertEqual(c.status, .leaving)
+        c.panelClosed()
+        run(c, 60, signal: -90)
+        XCTAssertEqual(locks, 1)
+    }
+
     func testDevicesAreListedOnlyWhilePicking() {
         let c = makeController()
         sensors[0].onDevice?(phone)
@@ -278,6 +320,7 @@ final class ProximityControllerTests: XCTestCase {
 
     func testLockProblemIsShownUntilRearmed() {
         let c = makeController()
+        hasAccessibility = false
         c.noteLockProblem(.accessibilityMissing)
         XCTAssertTrue(c.status.needsWarning)
         c.rearm()

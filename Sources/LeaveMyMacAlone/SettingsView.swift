@@ -296,9 +296,11 @@ struct HomePage: View {
                 Divider()
                 NavigationRow(systemImage: "figure.walk", title: "Masadan kalkınca", action: { onOpen(.proximity) }) {
                     HStack(spacing: 5) {
-                        ExperimentalBadge()
+                        // Together they don't fit; the page itself always says it's experimental.
                         if store.proximityEnabled {
                             Circle().fill(proximity.status.color).frame(width: 7, height: 7)
+                        } else {
+                            ExperimentalBadge()
                         }
                         if case .suggestion = proximity.deskCalibration {
                             Text("Öneri hazır").foregroundStyle(Color.accentColor)

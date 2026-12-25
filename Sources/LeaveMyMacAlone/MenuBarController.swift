@@ -29,6 +29,8 @@ final class MenuBarController {
     var onLockNow: () -> Void = {}
     var onQuit: () -> Void = {}
     var onSetProximity: (Bool) -> Void = { _ in }
+    /// False while locked: a dialog or permission step can end after the Mac locked itself.
+    var mayOpenPanel: () -> Bool = { true }
 
     private let store: AppSettingsStore
     private let updates: UpdateController
@@ -40,6 +42,7 @@ final class MenuBarController {
     private var panel: KeyablePanel?
     private var globalClickMonitor: Any?
     private var localKeyMonitor: Any?
+    private var appSwitchObserver: NSObjectProtocol?
 
     init(store: AppSettingsStore, updates: UpdateController, recorder: ShortcutRecorder,
          proximity: ProximityController) {
@@ -111,7 +114,7 @@ final class MenuBarController {
     }
 
     func openPanel(page: PanelPage = .home, imagePick: ImagePick? = nil) {
-        guard panel == nil, let button = statusItem.button, let buttonWindow = button.window else { return }
+        guard mayOpenPanel(), panel == nil, let button = statusItem.button, let buttonWindow = button.window else { return }
 
         let root = SettingsView(
             store: store,
@@ -210,6 +213,12 @@ final class MenuBarController {
                 self.closePanel()
             }
         }
+        // After Cmd+Tab the keys go elsewhere: stop recording, which puts the shortcut back.
+        appSwitchObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.recorder.stop() }
+        }
         // Keys go to the shortcut recorder while it is recording; otherwise Escape
         // closes the panel.
         localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
@@ -234,7 +243,10 @@ final class MenuBarController {
 
     func closePanel() {
         recorder.stop()          // a closed panel must leave the shortcut working
+        proximity.panelClosed()
         preview.stop()           // revert the screen to normal
+        if let observer = appSwitchObserver { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
+        appSwitchObserver = nil
         if let monitor = globalClickMonitor { NSEvent.removeMonitor(monitor); globalClickMonitor = nil }
         if let monitor = localKeyMonitor { NSEvent.removeMonitor(monitor); localKeyMonitor = nil }
         statusItem.button?.highlight(false)

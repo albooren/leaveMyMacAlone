@@ -99,6 +99,7 @@ final class AppController {
         self.proximity = proximity
 
         let menu = MenuBarController(store: store, updates: updates, recorder: recorder, proximity: proximity)
+        menu.mayOpenPanel = { [weak self] in self?.machine.state == .unlocked }
         menu.onSetProximity = { [weak self] in self?.setProximity($0) }
         menu.onLockNow = { [weak self] in
             guard let self else { return }
@@ -223,6 +224,10 @@ final class AppController {
     /// The actual locking sequence (Accessibility already granted).
     private func engageLock(automatic: Bool = false) {
         guard machine.lock() else { return } // ignore if not unlocked
+        // An open dialog of ours (the image picker, an alert) would make the lock screen deaf:
+        // it holds up the main queue, so neither the Unlock button nor a typed key gets
+        // through. Ends as if cancelled.
+        if NSApp.modalWindow != nil { NSApp.abortModal() }
         intruder.beginSession(enabled: store.captureIntruderPhoto)
         // Stop audio/video so nothing keeps playing (or leaking sound) at an
         // unattended desk — unless the owner chose to keep their music going.

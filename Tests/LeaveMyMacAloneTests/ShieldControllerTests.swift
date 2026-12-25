@@ -26,6 +26,13 @@ final class ShieldControllerTests: XCTestCase {
         XCTAssertFalse(KeyableWindow.opensContextMenu(type: .keyDown, modifiers: .control))
     }
 
+    /// A dialog left open when the Mac locks itself keeps clicks and keys from every window
+    /// that doesn't ask for them: no Unlock button, no password.
+    func testShieldWorksOverAnOpenDialog() {
+        let window = KeyableWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        XCTAssertTrue(window.worksWhenModal)
+    }
+
     private func show(_ shield: ShieldController) {
         shield.show(opacity: 0, away: nil, floating: nil, floatingSize: 100, floatingSpeed: 100,
                     messageTextSize: 100, clockTextSize: 100,

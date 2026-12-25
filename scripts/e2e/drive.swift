@@ -174,8 +174,9 @@ if scenario == "slow-check-near-timeout" {
     testEnvironment["LMMA_TEST_VERIFY_DELAY"] = "3"
 }
 // Its own settings, so the owner's shortcut is never touched.
-let settingsSuite = ["custom-shortcut", "proximity-lock"].contains(scenario) ? "lmma-e2e" : nil
-if scenario == "proximity-lock" { testEnvironment["LMMA_TEST_PROXIMITY"] = "1" }
+let ownLock = ["custom-shortcut", "proximity-lock", "proximity-over-dialog"].contains(scenario)
+let settingsSuite = ownLock ? "lmma-e2e" : nil
+if scenario.hasPrefix("proximity-") { testEnvironment["LMMA_TEST_PROXIMITY"] = "1" }
 testEnvironment["LMMA_TEST_SETTINGS_SUITE"] = settingsSuite
 proc.environment = ProcessInfo.processInfo.environment.merging(testEnvironment) { $1 }
 try proc.run()
@@ -494,7 +495,32 @@ if scenario == "proximity-lock" {
     check(locksItself, "the Mac locks by itself")
 }
 
-guard ["custom-shortcut", "proximity-lock"].contains(scenario) || lockThroughMenu() else {
+if scenario == "proximity-over-dialog" {
+    // The owner walks off with the image picker open: a modal dialog, which keeps clicks and
+    // keys from every window that doesn't ask for them.
+    func pressTab(_ turkish: String, _ english: String) {
+        for win in windows(of: axApp(pid)) {
+            _ = walk(win) { el in
+                guard (attr(el, "AXRole") as? String) == "AXRadioButton",
+                      texts(el).contains(where: { $0 == turkish || $0 == english }) else { return false }
+                AXUIElementPerformAction(el, "AXPress" as CFString)
+                return true
+            }
+        }
+        spin(0.4)
+    }
+    func pickerOpen() -> Bool {
+        windows(of: axApp(pid)).contains { (attr($0, "AXIdentifier") as? String) == "open-panel" }
+    }
+    let opened = openMenu() && pressInMenu("Hareketli simge", "Moving icon")
+    pressTab("Resim", "Image")
+    let picking = pressInMenu("esim seç", "image…") // "Resim seç…" or "Başka resim seç…"
+    check(opened && picking && waitUntil(5, pickerOpen), "the image picker is open when the device leaves")
+    check(waitUntil(38) { !shieldBounds(pid).isEmpty }, "the Mac locks by itself")
+    check(waitUntil(2) { !pickerOpen() }, "the lock closes the picker")
+}
+
+guard ownLock || lockThroughMenu() else {
     check(false, "\(scenario): could not lock (does this terminal have Accessibility permission?)")
     finish(1)
 }
@@ -506,6 +532,18 @@ case "proximity-lock":
     check(!menuPanelOpen(), "the panel is gone")
     check(everyDisplayCovered(pid) && kioskInForce(), "the lock is complete")
     check(locked(), "in front of everything else")
+
+case "proximity-over-dialog":
+    guard let button = unlockButton() else { check(false, "unlock button not found"); finish(1) }
+    requireLocked("clicking")
+    mouseClick(at: axCenter(button), down: .leftMouseDown, up: .leftMouseUp, button: .left)
+    check(waitUntil(3) { secureInputHeld() }, "a click on Unlock opens the password field")
+    requireLocked("typing")
+    tap(0x00); tap(0x0B); tap(0x08) // "abc"
+    tap(0x24)
+    check(waitUntil(5) { shieldBounds(pid).isEmpty }, "the typed password unlocks")
+    check(alive() && !kioskInForce(), "nothing is left of the lock")
+    check(!menuPanelOpen(), "the menu does not pop up by itself")
 
 case "custom-shortcut":
     check(everyDisplayCovered(pid) && kioskInForce(), "the lock is complete")
