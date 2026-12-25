@@ -31,7 +31,7 @@ extension ProximityStatus {
 struct ProximityPage: View {
     @ObservedObject var store: AppSettingsStore
     @ObservedObject var proximity: ProximityController
-    let onSetEnabled: @MainActor @Sendable (Bool) -> Void
+    let onSetEnabled: (Bool) -> Void
 
     @State private var changingDevice = false
 
@@ -44,7 +44,7 @@ struct ProximityPage: View {
             VStack(alignment: .leading, spacing: 8) {
                 SwitchRow(title: "Masadan kalkınca kilitle",
                           subtitle: "Seçtiğin cihaz uzaklaşınca ve Mac'e dokunulmayınca kilitler. Kilidi yine sen açarsın.",
-                          isOn: Binding(get: { store.proximityEnabled }, set: onSetEnabled))
+                          isOn: Binding(get: { store.proximityEnabled }, set: { onSetEnabled($0) }))
                 if proximity.availability == .denied { deniedNotice }
             }
             .modifier(PanelCard())
