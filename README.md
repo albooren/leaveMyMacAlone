@@ -36,7 +36,7 @@ The built-in lock is great for security, but it's not made for "I'm away, but my
 
 ## ✨ What it does
 
-- 🔒 **Lock in one click** — from the menu bar, or press **Control + Option + Command + L**.
+- 🔒 **Lock in one click** — from the menu bar, or press **Control + Option + Command + L** (or a shortcut you choose).
 - 🙅 **Nobody can use your Mac** — typing and clicking do nothing while it's locked.
 - 👆 **Only you can unlock it** — with Touch ID or your Mac password.
 - ⏳ **Your work keeps going** — downloads, exports and uploads run on while you're away.
@@ -77,11 +77,13 @@ The built-in lock is great for security, but it's not made for "I'm away, but my
 |---|---|
 | **Lock** | Click the shield in the menu bar → **Lock Now**, or press **Control + Option + Command + L** |
 | **Unlock** | Click **Unlock** (or press Space / Enter), then use Touch ID or your password |
+| **Change the shortcut** | Shield menu → **Shortcut** → **Change**, then press the keys you want. Two-key left-hand options such as **Control + Esc** are one click away |
 | **Change how dark it is** | Shield menu → **Darkness** slider |
 | **Leave a message** | Shield menu → **Message** → pick one or write your own. Turn on **Return time** to show when you'll be back |
 | **Add a moving icon** | Shield menu → **Moving icon** → pick an emoji, ⋯ to search all emoji, or 🖼 for your own picture |
-| **Change what happens while locked** | Shield menu → **While locked** switches (pause music, keep awake, intruder photo, auto-update) |
-| **Quit** | Shield menu → power button |
+| **Change what happens while locked** | Shield menu → **What happens while locked?** switches (pause music, keep awake, intruder photo) |
+| **Update the app** | Shield menu → **Updates** at the bottom left |
+| **Quit** | Shield menu → **Quit** at the bottom |
 
 ## ⚠️ Good to know
 

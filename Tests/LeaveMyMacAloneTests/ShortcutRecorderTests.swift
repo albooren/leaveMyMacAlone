@@ -4,8 +4,7 @@ import XCTest
 
 @MainActor
 final class ShortcutRecorderTests: XCTestCase {
-    private var suite = ""
-    private var defaults = UserDefaults.standard
+    private let defaults = InMemoryDefaults()
     private var active: LockShortcut?          // what the system hot key is set to; nil = suspended
     private var refused: Set<LockShortcut> = []
     private var reserved: Set<LockShortcut> = []
@@ -13,15 +12,9 @@ final class ShortcutRecorderTests: XCTestCase {
     private let controlQ = LockShortcut(keyCode: 12, modifiers: .control)
 
     override func setUp() async throws {
-        suite = "LMMATests-\(UUID().uuidString)"
-        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         active = .standard
         refused = []
         reserved = []
-    }
-
-    override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suite)
     }
 
     private func make() -> (ShortcutRecorder, AppSettingsStore) {

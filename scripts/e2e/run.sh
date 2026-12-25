@@ -23,6 +23,7 @@ restore() {
     fi
     [ -n "$FRONT_BUNDLE" ] && open -b "$FRONT_BUNDLE"
     rm -rf "$WORK"
+    rm -f "$HOME/Library/Preferences/lmma-e2e.plist"   # custom-shortcut's own settings
 }
 trap restore EXIT
 

@@ -174,7 +174,7 @@ if scenario == "slow-check-near-timeout" {
     testEnvironment["LMMA_TEST_VERIFY_DELAY"] = "3"
 }
 // Its own settings, so the owner's shortcut is never touched.
-let settingsSuite = scenario == "custom-shortcut" ? "lmma-e2e-\(UUID().uuidString)" : nil
+let settingsSuite = scenario == "custom-shortcut" ? "lmma-e2e" : nil
 testEnvironment["LMMA_TEST_SETTINGS_SUITE"] = settingsSuite
 proc.environment = ProcessInfo.processInfo.environment.merging(testEnvironment) { $1 }
 try proc.run()

@@ -6,17 +6,7 @@ import XCTest
 
 @MainActor
 final class SettingsPanelTests: XCTestCase {
-    private var suite = ""
-    private var defaults = UserDefaults.standard
-
-    override func setUp() async throws {
-        suite = "LMMATests-\(UUID().uuidString)"
-        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-    }
-
-    override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suite)
-    }
+    private let defaults = InMemoryDefaults()
 
     /// Everything on, with the longest texts a user can produce.
     private func fullStore() -> AppSettingsStore {
