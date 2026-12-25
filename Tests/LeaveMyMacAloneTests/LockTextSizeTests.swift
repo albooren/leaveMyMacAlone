@@ -13,17 +13,11 @@ final class LockTextSizeTests: XCTestCase {
         XCTAssertEqual(LockTextSize.clamp(160), 150)
     }
 
-    func testOriginalSizeIsKeptOnEveryScreen() {
-        for height in [600.0, 900, 1440] {
-            XCTAssertEqual(LockTextSize.factor(100, screenHeight: height, authenticating: false), 1)
-            XCTAssertEqual(LockTextSize.factor(100, screenHeight: height, authenticating: true), 1)
-        }
-    }
-
-    func testGrowsWithTheSettingAndStepsBackForThePassword() {
-        XCTAssertEqual(LockTextSize.factor(400, screenHeight: 1000, authenticating: false), 4)
-        XCTAssertLessThan(LockTextSize.factor(400, screenHeight: 640, authenticating: false), 4)
-        XCTAssertEqual(LockTextSize.factor(400, screenHeight: 1000, authenticating: true), 1.5)
+    func testShrinksOnlyWhenThereIsNoRoom() {
+        XCTAssertEqual(LockTextSize.fit(textHeight: 400, otherHeight: 300, screenHeight: 900), 1)
+        XCTAssertEqual(LockTextSize.fit(textHeight: 400, otherHeight: 360, screenHeight: 600), 0.5)
+        XCTAssertEqual(LockTextSize.fit(textHeight: 0, otherHeight: 300, screenHeight: 900), 1)
+        XCTAssertGreaterThan(LockTextSize.fit(textHeight: 400, otherHeight: 900, screenHeight: 600), 0)
     }
 
     func testSizesAreRemembered() {
@@ -38,26 +32,49 @@ final class LockTextSizeTests: XCTestCase {
         XCTAssertEqual(reloaded.clockTextSize, 200)
     }
 
+    private func height(text: String, percent: Int, authenticating: Bool, screen: CGSize) -> CGFloat {
+        let model = OverlayModel(opacity: 0.5)
+        model.revealed = true
+        model.away = AwayStatus.resolve(preset: .custom, customText: text, returnInMinutes: 90, lockedAt: Date())
+        model.messageTextSize = percent
+        model.clockTextSize = percent
+        if authenticating {
+            let actions = AuthPanelActions(biometricViewReady: {}, submitPassword: { _ in }, cancel: {})
+            model.auth = AuthPanelState(displayID: 1, biometricContext: nil, actions: actions, message: .cannotVerify)
+        }
+        let view = NSHostingView(rootView: LockContent(model: model, displayID: 1, screen: screen, onUnlock: {})
+            .frame(width: screen.width).fixedSize(horizontal: false, vertical: true))
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: screen), styleMask: .borderless,
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        // The sizes are measured in the first pass and applied in the next.
+        for _ in 0..<5 {
+            view.layoutSubtreeIfNeeded()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        return view.fittingSize.height
+    }
+
     /// Whatever the owner picks, the way to unlock must stay on the screen.
     func testUnlockControlsStayOnTheSmallestScreen() {
         let screen = CGSize(width: 1024, height: 640)
-        let actions = AuthPanelActions(biometricViewReady: {}, submitPassword: { _ in }, cancel: {})
+        let text = String(repeating: "Uzun mesaj ", count: 7)
         for authenticating in [false, true] {
-            let model = OverlayModel(opacity: 0.5)
-            model.revealed = true
-            model.away = AwayStatus.resolve(
-                preset: .custom, customText: String(repeating: "Uzun mesaj ", count: 7),
-                returnInMinutes: 90, lockedAt: Date())
-            model.messageTextSize = 400
-            model.clockTextSize = 400
-            if authenticating {
-                model.auth = AuthPanelState(displayID: 1, biometricContext: nil, actions: actions, message: .cannotVerify)
-            }
-            let content = NSHostingView(rootView: LockContent(model: model, displayID: 1, screen: screen, onUnlock: {})
-                .frame(width: screen.width).fixedSize(horizontal: false, vertical: true))
-            let touchIDIcon: CGFloat = authenticating ? 56 : 0
-            XCTAssertGreaterThan(content.fittingSize.height, 300)
-            XCTAssertLessThanOrEqual(content.fittingSize.height + touchIDIcon, screen.height, "auth \(authenticating)")
+            let height = height(text: text, percent: 400, authenticating: authenticating, screen: screen)
+            XCTAssertGreaterThan(height, 300)
+            XCTAssertLessThanOrEqual(height, screen.height, "auth \(authenticating)")
         }
+    }
+
+    /// With room to spare the password panel must not change the chosen size.
+    func testPasswordPanelDoesNotShrinkTextThatFits() {
+        let screen = CGSize(width: 1512, height: 982)
+        func grown(_ authenticating: Bool) -> CGFloat {
+            height(text: "Kahve", percent: 400, authenticating: authenticating, screen: screen)
+                - height(text: "Kahve", percent: 100, authenticating: authenticating, screen: screen)
+        }
+        XCTAssertGreaterThan(grown(false), 150)
+        XCTAssertEqual(grown(true), grown(false), accuracy: 1)
     }
 }

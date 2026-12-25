@@ -159,14 +159,41 @@ extension AwayPreset {
 }
 
 /// Everything readable on the shield: the lock, the owner's message, the clock and the way out.
+/// The message and clock keep their chosen size unless the rest would leave the screen.
 struct LockContent: View {
     @ObservedObject var model: OverlayModel
     let displayID: CGDirectDisplayID
     let screen: CGSize
     let onUnlock: () -> Void
 
+    private static let spacing: CGFloat = 14
+
+    @State private var badgeHeight: CGFloat = 0
+    /// At the chosen size, before any shrinking.
+    @State private var textHeight: CGFloat = 0
+    @State private var controlsHeight: CGFloat = 0
+
+    private var fit: Double {
+        LockTextSize.fit(textHeight: textHeight, otherHeight: badgeHeight + controlsHeight + 2 * Self.spacing,
+                         screenHeight: screen.height)
+    }
+
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: Self.spacing) {
+            badge
+                .onGeometryChange(for: CGFloat.self, of: \.size.height) { badgeHeight = $0 }
+            texts
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self, of: \.size.height) { textHeight = $0 }
+                .scaleEffect(fit)
+                .frame(height: textHeight > 0 ? textHeight * fit : nil)
+            controls
+                .onGeometryChange(for: CGFloat.self, of: \.size.height) { controlsHeight = $0 }
+        }
+    }
+
+    private var badge: some View {
+        VStack(spacing: Self.spacing) {
             Image(systemName: model.unlocking ? "lock.open.fill" : "lock.fill")
                 .font(.system(size: 48, weight: .semibold))
                 // Morphs the closed lock into an open one on a successful unlock.
@@ -191,18 +218,26 @@ struct LockContent: View {
 
             Text(statusText)
                 .font(.title3.weight(.medium))
+        }
+    }
 
+    private var texts: some View {
+        VStack(spacing: Self.spacing) {
             if let away = model.away, !model.unlocking {
-                AwayStatusView(status: away, factor: messageFactor,
-                               maxWidth: min(520 * messageFactor, screen.width * 0.9))
+                AwayStatusView(status: away, factor: factor(model.messageTextSize),
+                               maxWidth: min(520 * factor(model.messageTextSize), screen.width * 0.9))
             }
 
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 Text(context.date, style: .time)
-                    .font(.system(size: 30 * clockFactor, weight: .medium, design: .rounded))
+                    .font(.system(size: 30 * factor(model.clockTextSize), weight: .medium, design: .rounded))
                     .monospacedDigit()
             }
+        }
+    }
 
+    private var controls: some View {
+        VStack(spacing: 0) {
             // Explicit unlock affordance under the clock. It opens the Touch ID /
             // password panel right here in the shield; with several displays the
             // panel appears on one and the others just stay covered.
@@ -225,13 +260,7 @@ struct LockContent: View {
         }
     }
 
-    private var messageFactor: Double { factor(model.messageTextSize) }
-    private var clockFactor: Double { factor(model.clockTextSize) }
-
-    private func factor(_ percent: Int) -> Double {
-        LockTextSize.factor(percent, screenHeight: screen.height,
-                            authenticating: model.auth?.displayID == displayID)
-    }
+    private func factor(_ percent: Int) -> Double { Double(percent) / 100 }
 
     // Ternary of two string literals would be inferred as a (verbatim, non-
     // localized) String; typing it as LocalizedStringKey keeps it localizable.
