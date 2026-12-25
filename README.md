@@ -58,7 +58,7 @@ The built-in lock is great for security, but it's not made for "I'm away, but my
 </details>
 
 <p align="center">
-  <img src="docs/media/menu.png" width="280" alt="The menu: Lock Now, darkness, message, moving icon and while-locked options">
+  <img src="docs/media/menu.png" width="560" alt="The menu: a preview of the lock screen, Lock Now, and every setting with its current value">
 </p>
 
 ## 📦 Install

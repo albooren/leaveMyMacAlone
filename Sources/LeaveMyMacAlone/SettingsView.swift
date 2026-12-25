@@ -158,23 +158,44 @@ struct PanelSidebar: View {
 
             Spacer(minLength: 0)
 
-            HStack {
-                Button(action: onOpenUpdates) {
-                    HStack(spacing: 4) {
-                        Text(verbatim: "v\(UpdateController.currentVersion) ·")
-                        Text("Güncellemeler")
-                        Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold))
-                    }
-                    .contentShape(Rectangle())
-                }
-                Spacer()
-                Button(action: onQuit) { Text("Çık").contentShape(Rectangle()) }
+            HStack(spacing: 8) {
+                FooterButton(systemImage: "arrow.triangle.2.circlepath", title: "Güncellemeler",
+                             detail: "v\(UpdateController.currentVersion)", action: onOpenUpdates)
+                FooterButton(systemImage: "power", title: "Çık", action: onQuit)
+                    .fixedSize(horizontal: true, vertical: false)
                     .help("Leave My Mac Alone'dan çık")
             }
-            .buttonStyle(PressableStyle())
-            .font(.system(size: 11))
-            .foregroundStyle(.secondary)
         }
+    }
+}
+
+/// A small but clearly raised button: the panel is see-through, so plain grey text
+/// disappears over a busy desktop.
+private struct FooterButton: View {
+    let systemImage: String
+    let title: LocalizedStringKey
+    var detail: String?
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: systemImage).font(.system(size: 11, weight: .semibold))
+                Text(title)
+                if let detail {
+                    Text(verbatim: detail).foregroundStyle(.secondary)
+                }
+            }
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(.primary)
+            .lineLimit(1)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 28)
+            .background(Color.primary.opacity(0.14), in: Capsule())
+            .overlay(Capsule().strokeBorder(Color.primary.opacity(0.18), lineWidth: 1))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressableStyle())
     }
 }
 
