@@ -308,7 +308,8 @@ private struct DistanceCard: View {
 
     private var note: LocalizedStringKey {
         switch proximity.deskCalibration {
-        case .measuring(let minutes): return "Çalışmana devam et, yaklaşık \(minutes) dk kaldı."
+        case .measuring where proximity.liveSignal == nil: return "Cihazdan sinyal bekleniyor."
+        case .measuring(let seconds): return "Her zamanki gibi otur. \(seconds) sn kaldı."
         case .suggestion(let value) where value == store.proximityThreshold:
             return "Kilit zaten normal oturuşuna uygun yerde."
         case .suggestion: return "Mavi halka, normal oturuşuna göre önerilen yer."

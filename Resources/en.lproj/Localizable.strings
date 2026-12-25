@@ -184,6 +184,6 @@
 "Kalibre et" = "Calibrate";
 "Uygula" = "Apply";
 "Öneri hazır" = "Suggestion ready";
-"Çalışmana devam et, yaklaşık %lld dk kaldı." = "Keep working, about %lld min left.";
+"Her zamanki gibi otur. %lld sn kaldı." = "Sit as you usually do. %lld s left.";
 "Kilit zaten normal oturuşuna uygun yerde." = "The lock is already right for how you usually sit.";
 "Mavi halka, normal oturuşuna göre önerilen yer." = "The blue ring is the suggested place, based on how you usually sit.";

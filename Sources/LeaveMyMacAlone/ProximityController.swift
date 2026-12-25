@@ -29,9 +29,9 @@ enum CalibrationPhase: Equatable {
     }
 }
 
-/// The measurement that runs while the owner works, ending in a suggestion.
+/// A minute of listening at the desk, ending in a suggestion.
 enum DeskCalibrationPhase: Equatable {
-    case idle, measuring(minutesLeft: Int), suggestion(Int)
+    case idle, measuring(secondsLeft: Int), suggestion(Int)
 }
 
 /// Ties the sensor, the decision and the settings together, and asks for a lock.
@@ -161,13 +161,13 @@ final class ProximityController: ObservableObject {
 
     // MARK: Learning the usual place
 
-    /// Measures while the owner works; the current settings stay in force meanwhile.
+    /// The current settings stay in force while it measures.
     func startDeskCalibration() {
         guard sensor != nil, store.proximityDeviceID != nil else { return }
         cancelCalibration()
         let measurement = DeskCalibration()
         deskMeasurement = measurement
-        deskCalibration = .measuring(minutesLeft: measurement.minutesLeft)
+        deskCalibration = .measuring(secondsLeft: measurement.secondsLeft)
     }
 
     func cancelDeskCalibration() {
@@ -182,12 +182,8 @@ final class ProximityController: ObservableObject {
     }
 
     private func measureDesk(_ rssi: Int) {
-        guard var measurement = deskMeasurement else { return }
-        if isMacLocked() {
-            measurement.interrupt()
-        } else {
-            measurement.add(rssi, now: now(), idleSeconds: idleSeconds())
-        }
+        guard var measurement = deskMeasurement, !isMacLocked() else { return }
+        measurement.add(rssi, now: now())
         deskMeasurement = measurement
         let phase: DeskCalibrationPhase
         if let suggestion = measurement.suggestion {
@@ -195,7 +191,7 @@ final class ProximityController: ObservableObject {
             deskMeasurement = nil
             phase = .suggestion(suggestion)
         } else {
-            phase = .measuring(minutesLeft: measurement.minutesLeft)
+            phase = .measuring(secondsLeft: measurement.secondsLeft)
         }
         if phase != deskCalibration { deskCalibration = phase }
     }

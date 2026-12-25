@@ -110,7 +110,7 @@ final class SettingsPanelTests: XCTestCase {
         controller.startDeskCalibration()
         work(20)
         assertFits("measuring")
-        work(620)
+        work(70)
         guard case .suggestion = controller.deskCalibration else {
             return XCTFail("\(controller.deskCalibration)")
         }

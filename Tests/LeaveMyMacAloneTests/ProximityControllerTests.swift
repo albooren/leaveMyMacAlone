@@ -136,15 +136,15 @@ final class ProximityControllerTests: XCTestCase {
     func testDeskCalibrationSuggestsAndAppliesOnlyWhenAccepted() {
         let c = makeController()
         c.startDeskCalibration()
-        XCTAssertEqual(c.deskCalibration, .measuring(minutesLeft: 10))
-        work(c, 320, signal: -53)
+        XCTAssertEqual(c.deskCalibration, .measuring(secondsLeft: 60))
+        work(c, 32, signal: -53)
         guard case .measuring(let left) = c.deskCalibration else { return XCTFail("\(c.deskCalibration)") }
-        XCTAssertLessThanOrEqual(left, 5)
-        work(c, 320, signal: -53)
-        XCTAssertEqual(c.deskCalibration, .suggestion(-55))
+        XCTAssertLessThanOrEqual(left, 30)
+        work(c, 34, signal: -53)
+        XCTAssertEqual(c.deskCalibration, .suggestion(-60))
         XCTAssertEqual(store.proximityThreshold, -75)
         c.applySuggestion()
-        XCTAssertEqual(store.proximityThreshold, -55)
+        XCTAssertEqual(store.proximityThreshold, -60)
         XCTAssertEqual(c.deskCalibration, .idle)
     }
 
@@ -154,7 +154,7 @@ final class ProximityControllerTests: XCTestCase {
         c.isMacLocked = { true }
         c.startDeskCalibration()
         work(c, 700, signal: -53)
-        XCTAssertEqual(c.deskCalibration, .measuring(minutesLeft: 10))
+        XCTAssertEqual(c.deskCalibration, .measuring(secondsLeft: 60))
     }
 
     func testDeskCalibrationEndsWithItsDevice() {
