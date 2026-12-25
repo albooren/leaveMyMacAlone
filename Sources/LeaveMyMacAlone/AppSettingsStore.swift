@@ -25,6 +25,7 @@ final class AppSettingsStore: ObservableObject {
     static let proximityDeviceNameKey = "proximityDeviceName"
     static let proximityThresholdKey = "proximityThreshold"
     static let proximityNearMarginKey = "proximityNearMargin"
+    static let proximityLockDelayKey = "proximityLockDelay"
 
     /// Notified on every committed change so a live consumer (the shield
     /// window) can update its alpha while the user drags the slider.
@@ -134,6 +135,8 @@ final class AppSettingsStore: ObservableObject {
         proximityThreshold = ProximityThreshold.clamp(storedThreshold ?? ProximityThreshold.defaultValue)
         let storedMargin = defaults.object(forKey: Self.proximityNearMarginKey) as? Int
         proximityNearMargin = ProximityThreshold.clampMargin(storedMargin ?? ProximityThreshold.defaultMargin)
+        let storedDelay = defaults.object(forKey: Self.proximityLockDelayKey) as? Int
+        proximityLockDelay = LockDelay.clamp(storedDelay ?? LockDelay.defaultValue)
     }
 
     /// Lock when the chosen device moves away. Default off; Bluetooth is untouched while off.
@@ -153,6 +156,11 @@ final class AppSettingsStore: ObservableObject {
     /// Signal strength (dBm) below which the device counts as away.
     @Published var proximityThreshold: Int {
         didSet { defaults.set(proximityThreshold, forKey: Self.proximityThresholdKey) }
+    }
+
+    /// Lock at most this many seconds after the signal turns weak (a LockDelay step).
+    @Published var proximityLockDelay: Int {
+        didSet { defaults.set(proximityLockDelay, forKey: Self.proximityLockDelayKey) }
     }
 
     /// How far above the threshold the signal must be to count as back.

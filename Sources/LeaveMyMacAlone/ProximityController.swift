@@ -127,6 +127,11 @@ final class ProximityController: ObservableObject {
         setAdjusting(false)
     }
 
+    func setLockDelay(_ seconds: Int) {
+        store.proximityLockDelay = LockDelay.clamp(seconds)
+        rearm()
+    }
+
     func startCalibration() {
         guard sensor != nil, store.proximityDeviceID != nil else { return }
         deskReadings = []
@@ -302,6 +307,7 @@ final class ProximityController: ObservableObject {
     }
 
     private static func policy(from store: AppSettingsStore) -> ProximityPolicy {
-        ProximityPolicy(threshold: store.proximityThreshold, nearMargin: store.proximityNearMargin)
+        ProximityPolicy(threshold: store.proximityThreshold, nearMargin: store.proximityNearMargin,
+                        lockWithin: store.proximityLockDelay)
     }
 }

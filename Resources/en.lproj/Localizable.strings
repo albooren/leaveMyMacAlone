@@ -166,5 +166,9 @@
 "Masadaki sinyalle arada yeterli fark yok. Biraz daha uzakta dene." = "The signal there is too close to the one at your desk. Try a little farther away.";
 "Cihazdan yeterli sinyal gelmedi. Yeniden dene." = "Not enough signal from the device. Try again.";
 "Bu ayarda kilit devreye girmez. Uzak'a doğru kaydır." = "The lock never arms at this setting. Move it towards Far.";
-"Sinyal bu sınırın altına düşünce en geç 30 saniyede kilitler." = "Locks within 30 seconds once the signal drops below this.";
+"Sinyal bu sınırın altına düşünce uzaklaşmış sayılırsın." = "Once the signal drops below this, you count as away.";
+"En geç ne zaman kilitlesin?" = "Lock within";
+"Mac'e dokunulmuyorsa daha erken kilitler." = "Locks sooner if nobody is using the Mac.";
+"Bu kadar kısa sürede, sen masada yazarken de kilitleyebilir." = "This short, it may lock while you’re typing at your desk.";
+"%lld sn" = "%lld s";
 "Leave My Mac Alone, dikkat gerekiyor" = "Leave My Mac Alone, needs attention";

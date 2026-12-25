@@ -15,8 +15,8 @@ final class ProximityPolicyTests: XCTestCase {
     }
 
     /// Near until t=8, then weak; returns the policy and the moment it started leaving.
-    private func leaving() -> (ProximityPolicy, Double) {
-        var p = policy()
+    private func leaving(lockWithin: Int = 30) -> (ProximityPolicy, Double) {
+        var p = ProximityPolicy(threshold: -75, nearMargin: 6, lockWithin: lockWithin)
         feed(&p, -60, from: 0)
         var now = 8.0
         while p.state != .leaving { now += 2; p.sample(-90, source: .connection, now: now) }
@@ -88,6 +88,32 @@ final class ProximityPolicyTests: XCTestCase {
         var (p, since) = leaving()
         XCTAssertFalse(p.tick(now: since + 12, idleSeconds: 9.9))
         XCTAssertTrue(p.tick(now: since + 13, idleSeconds: 10))
+    }
+
+    /// The chosen time is a hard limit, typing or not; an empty desk never waits longer for it.
+    func testLocksWithinTheChosenTime() {
+        for limit in LockDelay.steps {
+            var (p, since) = leaving(lockWithin: limit)
+            XCTAssertFalse(p.tick(now: since + Double(limit) - 0.1, idleSeconds: 0), "\(limit)")
+            XCTAssertTrue(p.tick(now: since + Double(limit), idleSeconds: 0), "\(limit)")
+            var (empty, left) = leaving(lockWithin: limit)
+            XCTAssertTrue(empty.tick(now: left + min(8, Double(limit)), idleSeconds: away), "\(limit)")
+        }
+    }
+
+    /// An iPhone is silent for up to nine seconds about once a minute.
+    func testAShortLimitDoesNotTurnABriefSilenceIntoALock() {
+        var p = ProximityPolicy(threshold: -75, nearMargin: 6, lockWithin: 5)
+        let t = feed(&p, -60, from: 0)
+        XCTAssertFalse(p.tick(now: t + 29, idleSeconds: away))
+        XCTAssertTrue(p.tick(now: t + 30, idleSeconds: 0))
+    }
+
+    func testLockDelaySteps() {
+        XCTAssertEqual(LockDelay.steps, [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60])
+        XCTAssertEqual(LockDelay.clamp(3), 5)
+        XCTAssertEqual(LockDelay.clamp(13), 15)
+        XCTAssertEqual(LockDelay.clamp(500), 60)
     }
 
     func testBluetoothOffLocksOnlyWhileLeaving() {

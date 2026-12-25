@@ -103,6 +103,17 @@ final class ProximityControllerTests: XCTestCase {
         XCTAssertEqual(c.status, .waiting)
     }
 
+    func testChosenDelayAppliesAtOnce() {
+        let c = makeController()
+        c.setLockDelay(5)
+        XCTAssertEqual(store.proximityLockDelay, 5)
+        idle = 0 // someone is typing
+        run(c, 12, signal: -60)
+        while c.status != .leaving { run(c, 1, signal: -90) }
+        run(c, 6, signal: -90)
+        XCTAssertEqual(locks, 1)
+    }
+
     func testCalibrationStoresTheResultWithoutLocking() {
         let c = makeController()
         run(c, 12, signal: -53)
@@ -186,12 +197,14 @@ final class ProximitySettingsTests: XCTestCase {
         store.proximityDeviceName = "Saat"
         store.proximityThreshold = -58
         store.proximityNearMargin = 2
+        store.proximityLockDelay = 15
         let again = AppSettingsStore(defaults: defaults)
         XCTAssertTrue(again.proximityEnabled)
         XCTAssertEqual(again.proximityDeviceID, id)
         XCTAssertEqual(again.proximityDeviceName, "Saat")
         XCTAssertEqual(again.proximityThreshold, -58)
         XCTAssertEqual(again.proximityNearMargin, 2)
+        XCTAssertEqual(again.proximityLockDelay, 15)
     }
 
     func testDamagedValuesFallBack() {
@@ -199,8 +212,10 @@ final class ProximitySettingsTests: XCTestCase {
         defaults.set("bozuk", forKey: AppSettingsStore.proximityDeviceIDKey)
         defaults.set(-200, forKey: AppSettingsStore.proximityThresholdKey)
         defaults.set(40, forKey: AppSettingsStore.proximityNearMarginKey)
+        defaults.set(999, forKey: AppSettingsStore.proximityLockDelayKey)
         let store = AppSettingsStore(defaults: defaults)
         XCTAssertNil(store.proximityDeviceID)
+        XCTAssertEqual(store.proximityLockDelay, 60)
         XCTAssertEqual(store.proximityThreshold, -90)
         XCTAssertEqual(store.proximityNearMargin, ProximityThreshold.maxMargin)
     }

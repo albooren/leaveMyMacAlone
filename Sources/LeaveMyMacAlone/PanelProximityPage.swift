@@ -57,6 +57,7 @@ struct ProximityPage: View {
             } else if store.proximityEnabled {
                 deviceCard.modifier(PanelCard())
                 DistanceCard(store: store, proximity: proximity).modifier(PanelCard())
+                LockDelayCard(store: store, proximity: proximity).modifier(PanelCard())
             }
         }
         .onChange(of: showsPicker, initial: true) { _, picking in proximity.setPicking(picking) }
@@ -160,6 +161,45 @@ private struct DevicePicker: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
+    }
+}
+
+/// How long a weak signal may last before the Mac locks, whatever happens at the keyboard.
+private struct LockDelayCard: View {
+    @ObservedObject var store: AppSettingsStore
+    @ObservedObject var proximity: ProximityController
+
+    private var step: Int { LockDelay.steps.firstIndex(of: store.proximityLockDelay) ?? 0 }
+
+    private func move(_ by: Int) {
+        guard LockDelay.steps.indices.contains(step + by) else { return }
+        proximity.setLockDelay(LockDelay.steps[step + by])
+    }
+
+    /// Up to ten seconds there is no room to wait for typing to stop.
+    private var explanation: LocalizedStringKey {
+        if store.proximityLockDelay <= 10 { return "Bu kadar kısa sürede, sen masada yazarken de kilitleyebilir." }
+        return "Mac'e dokunulmuyorsa daha erken kilitler."
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("En geç ne zaman kilitlesin?").font(.system(size: 13, weight: .semibold))
+                Text(explanation)
+                    .font(.caption)
+                    .foregroundStyle(store.proximityLockDelay <= 10 ? Color.orange : .secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 4)
+            StepButton(systemImage: "minus", label: "Daha erken") { move(-1) }
+                .disabled(step == 0)
+            Text("\(store.proximityLockDelay) sn")
+                .font(.system(size: 14, weight: .semibold)).monospacedDigit()
+                .frame(width: 44)
+            StepButton(systemImage: "plus", label: "Daha geç") { move(1) }
+                .disabled(step == LockDelay.steps.count - 1)
+        }
     }
 }
 
@@ -274,6 +314,6 @@ private struct DistanceCard: View {
         default: break
         }
         if neverArms { return "Bu ayarda kilit devreye girmez. Uzak'a doğru kaydır." }
-        return "Sinyal bu sınırın altına düşünce en geç 30 saniyede kilitler."
+        return "Sinyal bu sınırın altına düşünce uzaklaşmış sayılırsın."
     }
 }

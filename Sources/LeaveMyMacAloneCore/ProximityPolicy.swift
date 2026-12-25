@@ -13,28 +13,31 @@ public struct ProximityPolicy: Sendable {
     public static let windowSize = 5
     public static let minSamples = 3
     public static let sampleLifetime = 10.0
-    /// The signal must stay weak this long.
+    /// The signal must stay weak this long (less if the owner chose a shorter limit).
     public static let weakSeconds = 8.0
     /// No reading at all for this long counts as gone. An iPhone drops its link about once
     /// a minute and is back within seconds, so this has to be well above that.
     public static let silenceSeconds = 30.0
     /// Input newer than this means somebody is at the desk.
     public static let recentInputSeconds = 10.0
-    /// The longest that input can hold the lock off.
-    public static let maxDeferral = 22.0
 
     public private(set) var state: State = .waiting
     public let threshold: Int
     public let nearMargin: Int
+    /// Seconds from the signal turning weak to the lock, at most.
+    public let lockWithin: Int
 
     private var samples: [(rssi: Int, time: Double)] = []
     private var source: SignalSource?
     private var lastSampleAt = 0.0
     private var leavingSince = 0.0
 
-    public init(threshold: Int, nearMargin: Int) {
+    private var weakWait: Double { min(Self.weakSeconds, Double(lockWithin)) }
+
+    public init(threshold: Int, nearMargin: Int, lockWithin: Int = LockDelay.defaultValue) {
         self.threshold = threshold
         self.nearMargin = nearMargin
+        self.lockWithin = lockWithin
     }
 
     public mutating func sample(_ rssi: Int, source: SignalSource, now: Double) {
@@ -60,10 +63,11 @@ public struct ProximityPolicy: Sendable {
         switch state {
         case .waiting, .away: return false
         case .near: due = lastSampleAt + Self.silenceSeconds
-        case .leaving: due = leavingSince + Self.weakSeconds
+        case .leaving: due = leavingSince + weakWait
         }
         guard now >= due else { return false }
-        if idleSeconds < Self.recentInputSeconds, now < due + Self.maxDeferral { return false }
+        // Input can hold the lock off, but only until the owner's limit.
+        if idleSeconds < Self.recentInputSeconds, now < due + Double(lockWithin) - weakWait { return false }
         state = .away
         return true
     }
@@ -77,13 +81,24 @@ public struct ProximityPolicy: Sendable {
 
     /// Start over: nothing locks until the device has been seen near again.
     public mutating func reset() {
-        self = ProximityPolicy(threshold: threshold, nearMargin: nearMargin)
+        self = ProximityPolicy(threshold: threshold, nearMargin: nearMargin, lockWithin: lockWithin)
     }
 
     /// Median of the recent readings, nil when there are too few.
     public func smoothed(now: Double) -> Int? {
         let recent = samples.filter { now - $0.time <= Self.sampleLifetime }.map(\.rssi)
         return recent.count >= Self.minSamples ? recent.median : nil
+    }
+}
+
+/// The choices for "lock within", in seconds.
+public enum LockDelay {
+    public static let steps = Array(stride(from: 5, through: 60, by: 5))
+    public static let defaultValue = 30
+
+    /// The nearest choice.
+    public static func clamp(_ value: Int) -> Int {
+        steps.min { abs($0 - value) < abs($1 - value) } ?? defaultValue
     }
 }
 
