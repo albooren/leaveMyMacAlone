@@ -1,4 +1,5 @@
 import XCTest
+@testable import LeaveMyMacAlone
 @testable import LeaveMyMacAloneCore
 
 final class BounceMathTests: XCTestCase {
@@ -133,6 +134,23 @@ final class EmojiCatalogTests: XCTestCase {
 
     func testEmptySearchReturnsEverything() {
         XCTAssertEqual(EmojiCatalog.search("").count, EmojiCatalog.all.count)
+    }
+}
+
+@MainActor
+final class FloatingIconSpeedTests: XCTestCase {
+    func testMediumIsTheSpeedItAlwaysHad() {
+        XCTAssertEqual(FloatingIconSpeed.slow.lockScreenPointsPerSecond, 65)
+        XCTAssertEqual(FloatingIconSpeed.medium.lockScreenPointsPerSecond, 130)
+        XCTAssertEqual(FloatingIconSpeed.fast.lockScreenPointsPerSecond, 260)
+    }
+
+    func testSpeedIsRemembered() {
+        let defaults = InMemoryDefaults()
+        let store = AppSettingsStore(defaults: defaults)
+        XCTAssertEqual(store.floatingSpeed, .medium)
+        store.floatingSpeed = .fast
+        XCTAssertEqual(AppSettingsStore(defaults: defaults).floatingSpeed, .fast)
     }
 }
 

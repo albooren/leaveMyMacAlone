@@ -30,6 +30,24 @@ public enum FloatingIconSize: String, CaseIterable, Sendable {
     }
 }
 
+/// How fast the drifting icon moves. Raw values are persisted.
+public enum FloatingIconSpeed: String, CaseIterable, Sendable {
+    case slow
+    case medium
+    case fast
+
+    public var lockScreenPointsPerSecond: Double {
+        switch self {
+        case .slow: return 65
+        case .medium: return 130
+        case .fast: return 260
+        }
+    }
+
+    /// In the menu's mini preview, which is about a quarter of the size.
+    public var previewPointsPerSecond: Double { lockScreenPointsPerSecond * 0.26 }
+}
+
 /// DVD-screensaver motion along one axis: constant speed, reflecting off both
 /// edges. Stateless (a triangle wave of elapsed time) so a view can compute the
 /// position for any frame without carrying velocity state between frames.

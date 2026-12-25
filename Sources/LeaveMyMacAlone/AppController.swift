@@ -240,7 +240,7 @@ final class AppController {
         // return focus to the password field while authenticating.
         shield.show(opacity: store.overlayOpacity, away: store.awayStatus(),
                    floating: store.floatingIcon(),
-                   floatingSize: store.floatingSize,
+                   floatingSize: store.floatingSize, floatingSpeed: store.floatingSpeed,
                    messageTextSize: store.messageTextSize, clockTextSize: store.clockTextSize, onInteract: { [weak self] in
             guard let self else { return }
             Task { @MainActor in self.handleBackgroundClick() }

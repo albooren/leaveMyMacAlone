@@ -18,7 +18,8 @@ struct MiniLockPreview: View {
             .overlay(content)
             .overlay {
                 if let icon = previewIcon {
-                    BouncingIconView(icon: icon, size: store.floatingSize.previewPoints, speed: 34)
+                    BouncingIconView(icon: icon, size: store.floatingSize.previewPoints,
+                                     speed: store.floatingSpeed.previewPointsPerSecond)
                         .padding(6)
                         // Restart the drift when the icon changes.
                         .id(iconIdentity)
@@ -68,7 +69,7 @@ struct MiniLockPreview: View {
     }
 
     private var iconIdentity: String {
-        "\(store.floatingKind.rawValue)|\(store.floatingEmoji)|\(store.floatingImageName ?? "")|\(store.floatingSize.rawValue)"
+        "\(store.floatingKind.rawValue)|\(store.floatingEmoji)|\(store.floatingImageName ?? "")|\(store.floatingSize.rawValue)|\(store.floatingSpeed.rawValue)"
     }
 
     private func headlineText(_ headline: AwayStatus.Headline) -> Text {

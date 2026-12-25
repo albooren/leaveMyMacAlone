@@ -158,8 +158,8 @@ struct BouncingIconView: View {
         if let content = BouncingIconContent(icon: icon, box: size) {
             GeometryReader { proxy in
                 // 30 fps is visually smooth for this and halves the cost of a lock
-                // screen that may stay up for hours.
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+                // screen that may stay up for hours. A fast icon would visibly jump.
+                TimelineView(.animation(minimumInterval: speed > 200 ? 1.0 / 60.0 : 1.0 / 30.0)) { context in
                     let t = context.date.timeIntervalSince(start)
                     let x = BounceMath.position(elapsed: t, speed: speed,
                                                 travel: proxy.size.width - content.size.width,

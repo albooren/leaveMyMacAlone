@@ -20,6 +20,7 @@ final class AppSettingsStore: ObservableObject {
     static let floatingEmojiKey = "floatingEmoji"
     static let floatingImageNameKey = "floatingImageName"
     static let floatingSizeKey = "floatingIconSize"
+    static let floatingSpeedKey = "floatingIconSpeed"
     static let keepMediaPlayingKey = "keepMediaPlayingOnLock"
     static let lockShortcutKey = "lockShortcut"
     static let proximityEnabledKey = "proximityEnabled"
@@ -130,6 +131,8 @@ final class AppSettingsStore: ObservableObject {
         floatingImageName = defaults.string(forKey: Self.floatingImageNameKey)
         let storedSize = defaults.string(forKey: Self.floatingSizeKey)
         floatingSize = storedSize.flatMap(FloatingIconSize.init(rawValue:)) ?? .medium
+        let storedSpeed = defaults.string(forKey: Self.floatingSpeedKey)
+        floatingSpeed = storedSpeed.flatMap(FloatingIconSpeed.init(rawValue:)) ?? .medium
         keepMediaPlaying = defaults.bool(forKey: Self.keepMediaPlayingKey)
 
         lockShortcut = defaults.string(forKey: Self.lockShortcutKey)
@@ -206,6 +209,11 @@ final class AppSettingsStore: ObservableObject {
         didSet {
             defaults.set(floatingSize.rawValue, forKey: Self.floatingSizeKey)
         }
+    }
+
+    /// How fast the drifting icon moves.
+    @Published var floatingSpeed: FloatingIconSpeed {
+        didSet { defaults.set(floatingSpeed.rawValue, forKey: Self.floatingSpeedKey) }
     }
 
     /// What drifts around the lock screen.

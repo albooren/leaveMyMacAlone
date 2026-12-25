@@ -101,6 +101,20 @@ struct IconPage: View {
                     .pickerStyle(.segmented)
                     .controlSize(.small)
                 }
+                HStack(spacing: 8) {
+                    Text("Hız")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 50, alignment: .leading)
+                    Picker("Hız", selection: $store.floatingSpeed) {
+                        Text("Yavaş").tag(FloatingIconSpeed.slow)
+                        Text("Orta").tag(FloatingIconSpeed.medium)
+                        Text("Hızlı").tag(FloatingIconSpeed.fast)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .controlSize(.small)
+                }
             }
         }
         .modifier(PanelCard())
