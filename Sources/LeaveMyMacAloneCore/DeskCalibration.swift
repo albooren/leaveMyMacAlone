@@ -27,8 +27,10 @@ public struct DeskCalibration: Sendable {
         readings.append(rssi)
     }
 
-    public var secondsLeft: Int {
-        max(0, Int((Self.requiredSeconds - collectedSeconds).rounded(.up)))
+    /// Counts on between readings, so that it can be shown second by second.
+    public func secondsLeft(now: Double) -> Int {
+        let sinceLast = lastSampleAt.map { min(max(now - $0, 0), Self.maxStep) } ?? 0
+        return max(0, Int((Self.requiredSeconds - collectedSeconds - sinceLast).rounded(.up)))
     }
 
     /// nil until the minute is over.

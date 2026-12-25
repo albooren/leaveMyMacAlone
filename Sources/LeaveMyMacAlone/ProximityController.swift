@@ -167,7 +167,7 @@ final class ProximityController: ObservableObject {
         cancelCalibration()
         let measurement = DeskCalibration()
         deskMeasurement = measurement
-        deskCalibration = .measuring(secondsLeft: measurement.secondsLeft)
+        deskCalibration = .measuring(secondsLeft: measurement.secondsLeft(now: now()))
     }
 
     func cancelDeskCalibration() {
@@ -185,14 +185,16 @@ final class ProximityController: ObservableObject {
         guard var measurement = deskMeasurement, !isMacLocked() else { return }
         measurement.add(rssi, now: now())
         deskMeasurement = measurement
-        let phase: DeskCalibrationPhase
-        if let suggestion = measurement.suggestion {
-            ProximityLog.write("suggest \(suggestion)")
-            deskMeasurement = nil
-            phase = .suggestion(suggestion)
-        } else {
-            phase = .measuring(secondsLeft: measurement.secondsLeft)
-        }
+        guard let suggestion = measurement.suggestion else { return }
+        ProximityLog.write("suggest \(suggestion)")
+        deskMeasurement = nil
+        deskCalibration = .suggestion(suggestion)
+    }
+
+    /// Only from the clock: updating on readings too would make the seconds uneven.
+    private func showDeskCountdown() {
+        guard let deskMeasurement, !isMacLocked() else { return }
+        let phase = DeskCalibrationPhase.measuring(secondsLeft: deskMeasurement.secondsLeft(now: now()))
         if phase != deskCalibration { deskCalibration = phase }
     }
 
@@ -256,6 +258,7 @@ final class ProximityController: ObservableObject {
 
     /// Once a second.
     func tick() {
+        showDeskCountdown()
         guard sensor != nil else { return }
         let time = now()
         if picking { devices = deviceList.visible(now: time, includeUnnamed: showsUnnamed) }

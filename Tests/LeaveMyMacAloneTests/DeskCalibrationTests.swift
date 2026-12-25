@@ -9,12 +9,13 @@ final class DeskCalibrationTests: XCTestCase {
 
     func testSuggestsAfterOneMinute() {
         var c = DeskCalibration()
-        XCTAssertEqual(c.secondsLeft, 60)
+        XCTAssertEqual(c.secondsLeft(now: 0), 60)
         sit(&c, seconds: 40)
         XCTAssertNil(c.suggestion)
-        XCTAssertEqual(c.secondsLeft, 22)
+        XCTAssertEqual(c.secondsLeft(now: 38), 22)
+        XCTAssertEqual(c.secondsLeft(now: 39), 21)
         sit(&c, from: 40, seconds: 24)
-        XCTAssertEqual(c.secondsLeft, 0)
+        XCTAssertEqual(c.secondsLeft(now: 62), 0)
         XCTAssertEqual(c.suggestion, -57) // seven below the usual level
     }
 
@@ -30,7 +31,7 @@ final class DeskCalibrationTests: XCTestCase {
         var c = DeskCalibration()
         sit(&c, seconds: 30, every: 0.1)
         XCTAssertNil(c.suggestion)
-        XCTAssertGreaterThan(c.secondsLeft, 25)
+        XCTAssertGreaterThan(c.secondsLeft(now: 30), 25)
     }
 
     /// Silence, or the time the Mac was locked, isn't time spent measuring.
@@ -38,12 +39,12 @@ final class DeskCalibrationTests: XCTestCase {
         var c = DeskCalibration()
         c.add(-50, now: 0)
         c.add(-50, now: 300)
-        XCTAssertGreaterThan(c.secondsLeft, 50)
+        XCTAssertGreaterThan(c.secondsLeft(now: 300), 50)
     }
 
     func testInvalidReadingsAreIgnored() {
         var c = DeskCalibration()
         sit(&c, seconds: 100) { _ in 127 }
-        XCTAssertEqual(c.secondsLeft, 60)
+        XCTAssertEqual(c.secondsLeft(now: 100), 60)
     }
 }

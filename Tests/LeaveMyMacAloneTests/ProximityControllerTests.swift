@@ -148,6 +148,21 @@ final class ProximityControllerTests: XCTestCase {
         XCTAssertEqual(c.deskCalibration, .idle)
     }
 
+    /// Readings come every two seconds, but a countdown has to move every second.
+    func testCountdownMovesEverySecond() {
+        let c = makeController()
+        c.startDeskCalibration()
+        sensors[0].onSample?(-53, .connection)
+        var shown: [Int] = []
+        for i in 1...20 {
+            now += 1
+            if i % 2 == 0 { sensors[0].onSample?(-53, .connection) }
+            c.tick()
+            if case .measuring(let left) = c.deskCalibration { shown.append(left) }
+        }
+        XCTAssertEqual(shown, Array((40...59).reversed()))
+    }
+
     /// Someone poking at the lock screen is not the owner at the desk.
     func testDeskCalibrationPausesWhileLocked() {
         let c = makeController()
