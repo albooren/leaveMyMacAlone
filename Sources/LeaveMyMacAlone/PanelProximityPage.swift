@@ -188,13 +188,13 @@ private struct LockDelayCard: View {
     private var explanation: LocalizedStringKey {
         if isInstant { return "Mac'e 5 sn dokunulmazsa kilitler. Ekrandan okurken de kilitleyebilir." }
         if store.proximityLockDelay <= 10 { return "Bu kadar kısa sürede, sen masada yazarken de kilitleyebilir." }
-        return "Mac'e dokunulmuyorsa daha erken kilitler."
+        return "En geç bu sürede. Mac'e dokunulmuyorsa daha erken."
     }
 
     var body: some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("En geç ne zaman kilitlesin?").font(.system(size: 13, weight: .semibold))
+                Text("Ne zaman kilitlesin?").font(.system(size: 13, weight: .semibold))
                 Text(explanation)
                     .font(.caption)
                     .foregroundStyle(store.proximityLockDelay <= 10 ? Color.orange : .secondary)
@@ -212,22 +212,15 @@ private struct LockDelayCard: View {
     }
 }
 
-/// How far is too far: measured by walking there, or set by hand against the live signal.
+/// How far is too far: one line from the desk outwards, showing where the owner is and
+/// where the Mac locks. Set by dragging the lock, or by walking to the spot.
 private struct DistanceCard: View {
     @ObservedObject var store: AppSettingsStore
     @ObservedObject var proximity: ProximityController
-    /// The slider's value while it is being dragged.
-    @State private var dragged: Double?
+    /// The lock's place while it is being dragged.
+    @State private var dragged: Int?
 
-    /// The slider's track starts half a knob in from its edges.
-    private static let knobInset: CGFloat = 10
-    private static let strongest = Double(-ProximityThreshold.range.upperBound)
-    private static let weakest = Double(-ProximityThreshold.range.lowerBound)
-
-    private var threshold: Double { dragged ?? Double(-store.proximityThreshold) }
-
-    /// At this setting the device never counts as near, so nothing would ever lock.
-    private var neverArms: Bool { proximity.status == .weak }
+    private var threshold: Int { dragged ?? store.proximityThreshold }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -251,48 +244,19 @@ private struct DistanceCard: View {
                 }
                 .frame(minHeight: 48)
             } else {
-                signalScale
-                Slider(value: Binding(get: { threshold }, set: { dragged = $0 }),
-                       in: Self.strongest...Self.weakest) { editing in
-                    if editing {
-                        proximity.setAdjusting(true)
-                    } else {
-                        proximity.commitThreshold(-Int(threshold.rounded()))
-                        dragged = nil
-                    }
-                }
-                .accessibilityLabel("Ne kadar uzaklaşınca?")
-                HStack {
-                    Text("Yakın")
-                    Spacer()
-                    Text("Şu an")
-                    Text(verbatim: proximity.liveSignal.map { "\($0)" } ?? "–").monospacedDigit()
-                    Spacer()
-                    Text("Uzak")
-                }
-                .font(.caption).foregroundStyle(.secondary)
-                Text(note).font(.caption).foregroundStyle(noteColor)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
-    /// Where the device is right now, on the slider's own scale.
-    private var signalScale: some View {
-        GeometryReader { space in
-            let span = Self.weakest - Self.strongest
-            let far = min(max((Double(-(proximity.liveSignal ?? -90)) - Self.strongest) / span, 0), 1)
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.primary.opacity(0.12))
-                if proximity.liveSignal != nil {
-                    Capsule().fill(proximity.status.color)
-                        .frame(width: max(6, space.size.width * far))
+                DistanceLine(threshold: threshold, signal: proximity.liveSignal, onDrag: { value in
+                    if dragged == nil { proximity.setAdjusting(true) }
+                    dragged = value
+                }, onDrop: { value in
+                    proximity.commitThreshold(value)
+                    dragged = nil
+                })
+                HStack(spacing: 6) {
+                    Circle().fill(noteColor).frame(width: 7, height: 7)
+                    Text(note).font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
-        .frame(height: 6)
-        .padding(.horizontal, Self.knobInset)
-        .animation(.easeOut(duration: 0.3), value: proximity.liveSignal)
     }
 
     private var calibrationText: LocalizedStringKey {
@@ -304,22 +268,133 @@ private struct DistanceCard: View {
         }
     }
 
+    private var isTooClose: Bool {
+        guard let desk = proximity.deskLevel else { return false }
+        return ProximityThreshold.isTooClose(threshold, toDesk: desk)
+    }
+
     private var noteColor: Color {
         switch proximity.calibration {
         case .finished(.success): return .green
         case .finished: return .orange
-        default: return neverArms ? .orange : .secondary
+        default: return isTooClose ? .orange : proximity.status.color
         }
     }
 
     private var note: LocalizedStringKey {
         switch proximity.calibration {
         case .finished(.success): return "Ayarlandı. Artık oraya gidince kilitlenir."
-        case .finished(.tooClose): return "Masadaki sinyalle arada yeterli fark yok. Biraz daha uzakta dene."
+        case .finished(.tooClose): return "Orası masadan ayırt edilemiyor. Biraz daha uzakta dene."
         case .finished(.notEnoughSamples): return "Cihazdan yeterli sinyal gelmedi. Yeniden dene."
         default: break
         }
-        if neverArms { return "Bu ayarda kilit devreye girmez. Uzak'a doğru kaydır." }
-        return "Sinyal bu sınırın altına düşünce uzaklaşmış sayılırsın."
+        switch proximity.status {
+        case .leaving: return "Kilit çizgisini geçtin, birazdan kilitlenir."
+        case .weak: return "Çizginin dışındasın. Masadaysan kilidi sağa çek."
+        case .waiting: return "Cihazdan sinyal bekleniyor."
+        case .notVisible: return "Cihaz görünmüyor. Yakında ve açık olmalı."
+        case .near where isTooClose: return "Kilit sana çok yakın, masadayken de kilitleyebilir. Sağa çek."
+        case .near: return "Şu an masadasın."
+        default: return proximity.status.text
+        }
+    }
+}
+
+/// Green up to the lock, orange beyond it, with the owner's place marked above.
+private struct DistanceLine: View {
+    let threshold: Int
+    /// nil = the device isn't heard, so there is no place to show.
+    let signal: Int?
+    let onDrag: (Int) -> Void
+    let onDrop: (Int) -> Void
+
+    private static let knob: CGFloat = 28
+    private static let bar: CGFloat = 20
+    private static let bubble: CGFloat = 26
+    /// Narrower than this and the zone's name no longer fits.
+    private static let labelWidth: CGFloat = 86
+
+    var body: some View {
+        GeometryReader { space in
+            let width = space.size.width
+            let lock = x(threshold, width)
+            ZStack(alignment: .topLeading) {
+                zones(width: width, lock: lock)
+                    .offset(y: Self.bubble + (Self.knob - Self.bar) / 2)
+                if let signal {
+                    YouBubble()
+                        .position(x: min(max(x(signal, width), 18), width - 18), y: Self.bubble / 2)
+                        .animation(.easeInOut(duration: 1.5), value: signal)
+                }
+                knob(width: width)
+                    .position(x: lock, y: Self.bubble + Self.knob / 2)
+            }
+            .coordinateSpace(name: "distance")
+        }
+        .frame(height: Self.bubble + Self.knob)
+    }
+
+    private func x(_ signal: Int, _ width: CGFloat) -> CGFloat {
+        Self.knob / 2 + ProximityThreshold.position(of: signal) * (width - Self.knob)
+    }
+
+    private func zones(width: CGFloat, lock: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            Color.green
+                .frame(width: lock)
+                .overlay(alignment: .leading) {
+                    if lock > Self.labelWidth { Text("Masada").padding(.leading, 10) }
+                }
+            Color.orange
+                .overlay(alignment: .trailing) {
+                    if width - lock > Self.labelWidth { Text("Kilitlenir").padding(.trailing, 10) }
+                }
+        }
+        .font(.system(size: 11, weight: .semibold))
+        .foregroundStyle(.black.opacity(0.75))
+        .frame(width: width, height: Self.bar)
+        .clipShape(Capsule())
+    }
+
+    private func knob(width: CGFloat) -> some View {
+        Circle()
+            .fill(.white)
+            .overlay(Image(systemName: "lock.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(.black.opacity(0.8)))
+            .shadow(color: .black.opacity(0.4), radius: 2, y: 1)
+            .frame(width: Self.knob, height: Self.knob)
+            .contentShape(Circle())
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named("distance"))
+                .onChanged { onDrag(value($0.location.x, width)) }
+                .onEnded { onDrop(value($0.location.x, width)) })
+            .help("Sürükleyerek ayarla")
+            .accessibilityElement()
+            .accessibilityLabel("Kilit çizgisi")
+            .accessibilityValue(Text(ProximityThreshold.position(of: threshold), format: .percent.precision(.fractionLength(0))))
+            .accessibilityAdjustableAction { direction in
+                onDrop(ProximityThreshold.clamp(threshold + (direction == .increment ? -2 : 2)))
+            }
+    }
+
+    private func value(_ x: CGFloat, _ width: CGFloat) -> Int {
+        ProximityThreshold.value(at: (x - Self.knob / 2) / (width - Self.knob))
+    }
+}
+
+/// "Sen", pointing down at the line.
+private struct YouBubble: View {
+    var body: some View {
+        VStack(spacing: -1) {
+            Text("Sen")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.black.opacity(0.85))
+                .padding(.horizontal, 7)
+                .frame(height: 17)
+                .background(.white, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+            Image(systemName: "arrowtriangle.down.fill")
+                .font(.system(size: 7))
+                .foregroundStyle(.white)
+        }
+        .fixedSize()
+        .accessibilityHidden(true) // the sentence below says it
     }
 }

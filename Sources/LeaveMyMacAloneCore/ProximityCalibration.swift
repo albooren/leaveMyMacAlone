@@ -6,6 +6,23 @@ public enum ProximityThreshold {
     public static let maxMargin = 6
 
     public static func clamp(_ value: Int) -> Int { min(max(value, range.lowerBound), range.upperBound) }
+    /// Normal signal wobble at a desk: closer than this and the line gets crossed while sitting.
+    private static let deskWobble = 5
+
+    /// Where a signal sits on the distance line: 0 at the desk, 1 far away.
+    public static func position(of signal: Int) -> Double {
+        Double(range.upperBound - clamp(signal)) / Double(range.count - 1)
+    }
+
+    /// The signal at a point on that line.
+    public static func value(at position: Double) -> Int {
+        clamp(range.upperBound - Int((min(max(position, 0), 1) * Double(range.count - 1)).rounded()))
+    }
+
+    public static func isTooClose(_ threshold: Int, toDesk deskLevel: Int) -> Bool {
+        deskLevel - threshold < deskWobble
+    }
+
     public static func clampMargin(_ value: Int) -> Int { min(max(value, 1), maxMargin) }
 }
 

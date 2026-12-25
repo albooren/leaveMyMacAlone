@@ -102,6 +102,28 @@ final class ProximityControllerTests: XCTestCase {
         XCTAssertEqual(c.status, .near)
     }
 
+    /// The usual signal at the desk, not a passing dip, decides whether the line is too close.
+    func testDeskLevelFollowsOnlyTheDesk() {
+        let c = makeController()
+        XCTAssertNil(c.deskLevel)
+        run(c, 40, signal: -60)
+        XCTAssertEqual(c.deskLevel, -60)
+        run(c, 60, signal: -90)
+        XCTAssertGreaterThan(c.deskLevel ?? -90, -75)
+        c.select(ProximityDevice(id: UUID(), name: "Saat", rssi: -40))
+        XCTAssertNil(c.deskLevel)
+    }
+
+    /// "You're at your desk" and the marker on the line must appear together.
+    func testStatusAndSignalChangeTogether() {
+        let c = makeController()
+        for _ in 0..<3 { now += 2; sensors[0].onSample?(-60, .connection) }
+        XCTAssertEqual(c.status, .near)
+        XCTAssertEqual(c.liveSignal, -60)
+        c.setEnabled(false)
+        XCTAssertNil(c.liveSignal)
+    }
+
     func testNoLockWhileDraggingTheSlider() {
         let c = makeController()
         run(c, 12, signal: -60)

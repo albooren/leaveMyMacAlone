@@ -26,6 +26,23 @@ final class ProximityCalibrationTests: XCTestCase {
         XCTAssertEqual(ProximityCalibration.evaluate(desk: [-50, -50, -50], spot: [127, 127, -80, -80]), .notEnoughSamples)
     }
 
+    func testDistanceLineRunsFromTheDeskOutwards() {
+        XCTAssertEqual(ProximityThreshold.position(of: -40), 0)
+        XCTAssertEqual(ProximityThreshold.position(of: -90), 1)
+        XCTAssertEqual(ProximityThreshold.position(of: -20), 0)
+        XCTAssertEqual(ProximityThreshold.position(of: -110), 1)
+        for value in ProximityThreshold.range {
+            XCTAssertEqual(ProximityThreshold.value(at: ProximityThreshold.position(of: value)), value)
+        }
+        XCTAssertEqual(ProximityThreshold.value(at: 3), -90)
+    }
+
+    /// Four decibels above the line is inside the normal wobble at a desk.
+    func testTooCloseToTheDesk() {
+        XCTAssertTrue(ProximityThreshold.isTooClose(-51, toDesk: -47))
+        XCTAssertFalse(ProximityThreshold.isTooClose(-55, toDesk: -47))
+    }
+
     /// Whatever it accepts must arm at the desk and lock at the spot.
     func testEverySuccessWorksAtBothPlaces() {
         for desk in -90 ... -30 {

@@ -38,6 +38,8 @@ final class ProximityController: ObservableObject {
     @Published private(set) var availability: BluetoothAvailability = .unknown
     /// Smoothed signal of the chosen device; nil when it isn't heard.
     @Published private(set) var liveSignal: Int?
+    /// The usual signal while the owner is at the desk; nil until it has been heard there.
+    @Published private(set) var deskLevel: Int?
     @Published private(set) var devices: [ProximityDevice] = []
     @Published private(set) var calibration: CalibrationPhase = .idle
     @Published private(set) var calibrationSecondsLeft = 0
@@ -55,6 +57,7 @@ final class ProximityController: ObservableObject {
     private var policy: ProximityPolicy
     private var problem: ProximityStatus?
     private var lastSeen = 0.0
+    private var deskAverage: Double?
     private var adjusting = false
     private var picking = false
     private var deviceList = DeviceList()
@@ -108,6 +111,8 @@ final class ProximityController: ObservableObject {
         store.proximityDeviceName = device.name
         lastSeen = now()
         liveSignal = nil
+        deskAverage = nil
+        deskLevel = nil
         rearm()
         sensor?.monitor(device.id)
     }
@@ -214,8 +219,6 @@ final class ProximityController: ObservableObject {
             ProximityLog.write("lock threshold=\(policy.threshold) idle=\(Int(idleSeconds()))")
             onShouldLock()
         }
-        let signal = policy.smoothed(now: time)
-        if signal != liveSignal { liveSignal = signal }
         refreshStatus()
     }
 
@@ -281,11 +284,19 @@ final class ProximityController: ObservableObject {
         if calibration == .desk { deskReadings.append(rssi) }
         if calibration == .spot { spotReadings.append(rssi) }
         policy.sample(rssi, source: source, now: lastSeen)
+        if policy.state == .near {
+            // Slow on purpose: a turn of the body shouldn't move it.
+            let average = deskAverage.map { $0 + (Double(rssi) - $0) * 0.05 } ?? Double(rssi)
+            deskAverage = average
+            if Int(average.rounded()) != deskLevel { deskLevel = Int(average.rounded()) }
+        }
         ProximityLog.write("\(source == .connection ? "conn" : "adv") \(rssi) \(policy.state)")
         refreshStatus()
     }
 
     private func refreshStatus() {
+        let signal = sensor == nil ? nil : policy.smoothed(now: now())
+        if signal != liveSignal { liveSignal = signal }
         let current = currentStatus()
         if current != status { status = current }
     }

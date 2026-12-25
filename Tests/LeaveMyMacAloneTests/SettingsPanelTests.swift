@@ -65,6 +65,19 @@ final class SettingsPanelTests: XCTestCase {
             SettingsView.size.height)
     }
 
+    func testProximityPageFitsWithoutScrolling() {
+        let store = fullStore()
+        store.proximityEnabled = true
+        store.proximityDeviceID = UUID()
+        store.proximityDeviceName = "Uzun Adlı Bir Kişinin Apple Watch Ultra’sı"
+        store.proximityLockDelay = 0
+        let page = NSHostingView(rootView: ProximityPage(
+            store: store, proximity: proximity(store), onSetEnabled: { _ in })
+            .frame(width: SettingsView.pageWidth))
+        let backButton: CGFloat = 32
+        XCTAssertLessThanOrEqual(page.fittingSize.height, SettingsView.contentHeight - backButton)
+    }
+
     func testLeftColumnFits() {
         let column = NSHostingView(rootView: PanelSidebar(
             store: fullStore(), onLockNow: {}, onQuit: {}, onSliderEditing: { _ in }, onOpenUpdates: {}))
